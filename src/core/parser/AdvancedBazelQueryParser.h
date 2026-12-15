@@ -13,23 +13,40 @@
 #include <algorithm>
 #include <mutex>
 #include <functional>
+#include <chrono>
 
 #include "struct.h"
 #include "log/logger.h"
 
+struct ParseStatistics {
+    size_t targets_parsed{0};
+    size_t parse_errors{0};
+    size_t cache_hits{0};
+    double parse_time_ms{0.0};
+    std::string strategy_used;
+};
+
 class AdvancedBazelQueryParser {
 public:
     AdvancedBazelQueryParser(const std::string& workspace_path,
-                           const std::string& bazel_binary = "bazel");
-    
-    std::unordered_map<std::string, BazelTarget> ParseWorkspace();
+                           const std::string& bazel_binary = "bazel",
+                           const std::string& target_scope = "//...");
+
+    [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseWorkspace();
     static void ClearWorkspaceCache();
-    static size_t GetWorkspaceCacheSize();
-    
+    [[nodiscard]] static size_t GetWorkspaceCacheSize();
+
+    [[nodiscard]] ParseStatistics GetParseStatistics() const;
+    void ResetParseStatistics();
+
 private:
+#ifdef BAZEL_DEPS_CHECKER_PARSER_BENCHMARK
+public:
+#endif
     // 配置相关
     std::string workspace_path;
     std::string bazel_binary;
+    std::string target_scope;
     std::string original_dir;
     std::string query_etr_command;
     
@@ -40,9 +57,9 @@ private:
     };
     
     // 主要查询实现
-    std::unordered_map<std::string, BazelTarget> ParseWithComprehensiveQuery();
-    std::unordered_map<std::string, BazelTarget> ParseWithConcurrentQueries();
-    std::unordered_map<std::string, BazelTarget> ParseWithIndividualQueries();
+    [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseWithComprehensiveQuery();
+    [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseWithConcurrentQueries();
+    [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseWithIndividualQueries();
     
     // 并发查询相关方法
     void QueryTargetDetailsBatch(const std::vector<std::string>& target_labels,
@@ -51,37 +68,40 @@ private:
     BazelTarget ProcessSingleTarget(const std::string& label);
     
     // 回退策略
-    std::unordered_map<std::string, BazelTarget> ParseAllTargetsFallback();
-    std::unordered_map<std::string, BazelTarget> ParseAllTargetsConcurrentFallback();
+    [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseAllTargetsFallback();
+    [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseAllTargetsConcurrentFallback();
     
     // 目标详情查询
     void QueryTargetDetails(BazelTarget& target);
     
     // 解析输出内容
-    std::string ExtractRuleTypeFromLabel(const std::string& label);
+    [[nodiscard]] std::string ExtractRuleTypeFromLabel(const std::string& label);
 
     // 命令执行
-    std::string ExecuteBazelCommand(const std::string& command);
-    
+    [[nodiscard]] std::string ExecuteBazelCommand(const std::string& command);
+
     // 解析单个目标
-    BazelTarget ParseTargetFromLabelKind(const std::string& line);
+    [[nodiscard]] BazelTarget ParseTargetFromLabelKind(const std::string& line);
 
     // 转换Bazel标签为实际文件路径
-    std::string ConvertBazelLabelToPath(const std::string& bazel_label);
+    [[nodiscard]] std::string ConvertBazelLabelToPath(const std::string& bazel_label);
 
     // 文本处理
-    std::vector<std::string> SplitLines(const std::string& input);
+    [[nodiscard]] std::vector<std::string> SplitLines(const std::string& input);
 
     // 提取规则类型
-    std::string ExtractRuleType(const std::string& kind_output);
+    [[nodiscard]] std::string ExtractRuleType(const std::string& kind_output);
 
     // 提取依赖列表
-    std::vector<std::string> ExtractDependencies(const std::string& target_label, const std::string& deps_output);
+    [[nodiscard]] std::vector<std::string> ExtractDependencies(const std::string& target_label, const std::string& deps_output);
     
     // 目录管理
     void ChangeToWorkspaceDirectory();
     void RestoreOriginalDirectory();
     
     // 环境验证
-    bool ValidateBazelEnvironment();
+    [[nodiscard]] bool ValidateBazelEnvironment();
+
+    // 解析统计
+    ParseStatistics parse_stats_;
 };

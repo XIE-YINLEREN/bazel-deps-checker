@@ -8,6 +8,39 @@
 
 ---
 
+## 进度跟踪 / Progress Tracking
+
+- 持续开发进度请查看 `/Users/xie/Desktop/bazel-deps-checker/PROGRESS.md`
+- 后续每轮迭代会优先更新该文档，方便快速接续上下文
+
+---
+
+## 快速安装 / Quick Start
+
+完整安装、编译和排查说明见 [`INSTALL.md`](/Users/xie/Desktop/bazel-deps-checker/INSTALL.md)。  
+See [`INSTALL.md`](/Users/xie/Desktop/bazel-deps-checker/INSTALL.md) for full installation, build, and troubleshooting steps.
+
+```bash
+# 直接用 C++17 编译器构建本地二进制
+clang++ -std=c++17 -Wall -Wextra -Wpedantic \
+  -Isrc -Isrc/common -Isrc/core -Isrc/runtime -Ithirds \
+  $(find src -name '*.cpp' | tr '\n' ' ') \
+  -o /tmp/bazel-deps-analyzer
+
+/tmp/bazel-deps-analyzer --help
+/tmp/bazel-deps-analyzer -w /path/to/workspace --target //src/... --unused
+```
+
+如果本机已安装 Bazel / Bazelisk，也可以使用 Bazel target：  
+If Bazel / Bazelisk is installed, you can also build the Bazel target:
+
+```bash
+bazel build //:bazel-deps-analyzer
+bazel-bin/bazel-deps-analyzer --help
+```
+
+---
+
 ## 功能亮点 / Key Features
 
 - **检查未使用的依赖** - 识别声明但未实际使用的依赖  
@@ -20,6 +53,8 @@
   **Local Web console** - Interactive frontend page for configuring and running analyses
 - **测试目标分析** - 可选包含测试目标进行依赖检查  
   **Test target analysis** - Optionally include test targets in dependency checks
+- **分析范围过滤** - 支持按 target / package / pattern 缩小分析范围
+  **Analysis scope filtering** - Restrict analysis to a target / package / pattern
 - **Ubuntu 22.04支持** - 在Ubuntu 22.04环境开发和测试  
   **Ubuntu 22.04 support** - Developed and tested on Ubuntu 22.04
 
@@ -29,25 +64,28 @@
 
 ```bash
 # 基础用法：分析工作区依赖
-bazel-deps-analyzer -w /path/to/workspace
+/tmp/bazel-deps-analyzer -w /path/to/workspace
 
 # 生成JSON格式报告
-bazel-deps-analyzer -w . --unused -f json -o unused.json
+/tmp/bazel-deps-analyzer -w . --unused -f json -o unused.json
+
+# 仅分析某个 package 范围
+/tmp/bazel-deps-analyzer -w . --target //src/... --unused
 
 # 输出Markdown报告并包含测试目标
-bazel-deps-analyzer -w . -o report.md -f markdown -t
+/tmp/bazel-deps-analyzer -w . -o report.md -f markdown -t
 
 # 分析构建耗时并输出为 JSON
-bazel-deps-analyzer -w . -T -f json -o build-time.json
+/tmp/bazel-deps-analyzer -w . -T -f json -o build-time.json
 
 # 生成可直接打开的前端 HTML 报告页
-bazel-deps-analyzer -w . --unused -f html -o unused-report.html
+/tmp/bazel-deps-analyzer -w . --unused -f html -o unused-report.html
 
 # 启动本地 Web UI（可在页面里填写 workspace）
-bazel-deps-analyzer --ui --port 8080
+/tmp/bazel-deps-analyzer --ui --port 8080
 
 # 启动本地 Web UI，并预置 workspace 默认值
-bazel-deps-analyzer -w . --ui
+/tmp/bazel-deps-analyzer -w . --ui
 ```
 
 ---
@@ -63,6 +101,11 @@ bazel-deps-analyzer -w . --ui
   支持摘要视图、HTML 报告预览、原始 JSON 三种结果展示方式。  
   **Multiple result views**  
   Supports summary view, HTML preview, and raw JSON output.
+
+- **分析范围输入 / Analysis scope input**
+  可在 Web UI 中直接填写 `//foo/...` 或 `//foo/bar:all` 这样的 Bazel 范围，避免默认全仓分析。
+  **Analysis scope input**
+  The Web UI can restrict analysis to a Bazel scope such as `//foo/...` or `//foo/bar:all` instead of scanning the entire workspace.
 
 - **缓存管理面板**  
   页面可直接查看响应缓存、依赖上下文缓存、parser 缓存和任务数量，并支持一键清空。  
@@ -278,6 +321,18 @@ When running with `--ui`, the app starts a local HTTP service with these main en
   编译程序并启动本地 Web UI；对冷启动 `cycle` 和 warm `unused` 做多次采样，输出 sample、median 和 mean。  
   Compiles the app and starts the local Web UI; runs repeated samples for cold `cycle` and warm `unused`, then reports sample timings, median, and mean.
 
+- `scripts/benchmark_parser.sh`  
+  编译 parser 微基准；有 Bazel workspace 时跑真实 parser cache 路径，否则使用 synthetic fallback。  
+  Compiles the parser micro-benchmark; runs the real parser cache path when a Bazel workspace is available, otherwise uses a synthetic fallback.
+
+- `scripts/benchmark_graph.sh` / `scripts/benchmark_source_analyzer.sh`  
+  分别运行无 Bazel 依赖的 graph 与 SourceAnalyzer synthetic 微基准。  
+  Run Bazel-free synthetic micro-benchmarks for graph and SourceAnalyzer work.
+
+- `scripts/benchmark_all.sh`  
+  顺序运行 parser、graph、SourceAnalyzer，并在可用时运行 cache/Web UI benchmark，生成统一汇总。  
+  Runs parser, graph, SourceAnalyzer, and cache/Web UI benchmarks when available, then writes a combined summary.
+
 示例：  
 Examples:
 
@@ -285,6 +340,8 @@ Examples:
 bash scripts/smoke_ui.sh
 bash scripts/benchmark_cache.sh
 SAMPLES=5 bash scripts/benchmark_cache.sh
+SAMPLES=2 bash scripts/benchmark_parser.sh
+SAMPLES=2 bash scripts/benchmark_all.sh
 ```
 
 ---

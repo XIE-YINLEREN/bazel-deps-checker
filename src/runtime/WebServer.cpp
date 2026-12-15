@@ -10,7 +10,11 @@
 #include <cerrno>
 #include <cctype>
 #include <chrono>
+#include <cmath>
+#include <csignal>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -32,6 +36,14 @@ namespace {
 constexpr int kBacklog = 16;
 constexpr size_t kMaxRequestSize = 1024 * 1024;
 constexpr size_t kMaxPersistedTasks = 60;
+
+// Rate limiting: max 120 requests per 60-second sliding window
+constexpr int kRateLimitMaxRequests = 120;
+constexpr int kRateLimitWindowSeconds = 60;
+constexpr int kGracefulShutdownTimeoutSeconds = 10;
+
+// Global pointer for signal handler access
+static WebServer* g_server_instance = nullptr;
 
 bool IsExecutableFile(const std::filesystem::path& path) {
     if (path.empty()) {
@@ -92,33 +104,143 @@ std::vector<std::string> DetectBazelBinaries() {
     return detected;
 }
 
+bool IsBazelWorkspacePath(const std::filesystem::path& workspace_path) {
+    std::error_code error_code;
+    return std::filesystem::exists(workspace_path / "WORKSPACE", error_code) ||
+           std::filesystem::exists(workspace_path / "WORKSPACE.bazel", error_code) ||
+           std::filesystem::exists(workspace_path / "MODULE.bazel", error_code);
+}
+
+bool IsTrackedWorkspaceFile(const std::filesystem::path& path) {
+    const std::string filename = path.filename().string();
+    if (filename == "WORKSPACE" || filename == "WORKSPACE.bazel" || filename == "MODULE.bazel" ||
+        filename == "BUILD" || filename == "BUILD.bazel") {
+        return true;
+    }
+
+    const std::string ext = path.extension().string();
+    return ext == ".bzl" || ext == ".c" || ext == ".cc" || ext == ".cpp" || ext == ".cxx" ||
+           ext == ".h" || ext == ".hh" || ext == ".hpp" || ext == ".hxx" || ext == ".inc" ||
+           ext == ".inl";
+}
+
+json BuildWorkspaceWatchState(const std::string& workspace_path) {
+    namespace fs = std::filesystem;
+    fs::path workspace(workspace_path);
+    if (workspace_path.empty()) {
+        return json{
+            {"ok", true},
+            {"watchable", false},
+            {"fingerprint", ""},
+            {"tracked_file_count", 0},
+            {"summary", "尚未填写 workspace"},
+        };
+    }
+    std::error_code error_code;
+    if (!fs::exists(workspace, error_code) || !fs::is_directory(workspace, error_code)) {
+        return json{
+            {"ok", true},
+            {"watchable", false},
+            {"fingerprint", ""},
+            {"tracked_file_count", 0},
+            {"summary", "workspace 不存在或不可访问"},
+        };
+    }
+
+    std::uint64_t fingerprint_value = 1469598103934665603ULL;
+    std::uint64_t latest_write = 0;
+    size_t tracked_file_count = 0;
+
+    auto mix_hash = [&](std::uint64_t value) {
+        fingerprint_value ^= value;
+        fingerprint_value *= 1099511628211ULL;
+    };
+
+    for (fs::recursive_directory_iterator it(workspace, error_code), end; it != end; it.increment(error_code)) {
+        if (error_code) {
+            break;
+        }
+        if (!it->is_regular_file()) {
+            continue;
+        }
+        if (!IsTrackedWorkspaceFile(it->path())) {
+            continue;
+        }
+        ++tracked_file_count;
+        std::error_code stat_error;
+        const auto file_size = fs::file_size(it->path(), stat_error);
+        const auto write_time = fs::last_write_time(it->path(), stat_error);
+        const std::uint64_t write_raw = stat_error ? 0ULL : static_cast<std::uint64_t>(write_time.time_since_epoch().count());
+        latest_write = std::max(latest_write, write_raw);
+        mix_hash(static_cast<std::uint64_t>(std::hash<std::string>{}(it->path().string())));
+        mix_hash(static_cast<std::uint64_t>(file_size));
+        mix_hash(write_raw);
+    }
+
+    return json{
+        {"ok", true},
+        {"watchable", tracked_file_count > 0},
+        {"fingerprint", std::to_string(fingerprint_value)},
+        {"tracked_file_count", tracked_file_count},
+        {"latest_write", latest_write},
+        {"summary", tracked_file_count > 0 ? "已生成工作区监听指纹" : "未发现可监听文件"},
+    };
+}
+
+bool LooksLikeKnownMode(const std::string& mode) {
+    return mode.empty() || mode == "cycle" || mode == "unused" || mode == "build-time";
+}
+
+std::string ResolveBazelBinaryCandidate(const std::string& requested_binary) {
+    const std::string trimmed = requested_binary;
+    if (trimmed.empty() || trimmed == "bazel" || trimmed == "bazelisk") {
+        const std::vector<std::string> detected = DetectBazelBinaries();
+        if (!detected.empty()) {
+            return detected.front();
+        }
+    }
+    return trimmed;
+}
+
+bool IsRunnableBazelBinary(const std::string& requested_binary) {
+    const std::string resolved = ResolveBazelBinaryCandidate(requested_binary);
+    if (resolved.empty()) {
+        return false;
+    }
+    if (resolved.find('/') != std::string::npos) {
+        return IsExecutableFile(resolved);
+    }
+    const std::vector<std::string> detected = DetectBazelBinaries();
+    return std::find(detected.begin(), detected.end(), resolved) != detected.end();
+}
+
 std::int64_t CurrentEpochMillis() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
 
-std::string ModeToString(ExcuteFuction function) {
+std::string ModeToString(ExecuteFunction function) {
     switch (function) {
-        case ExcuteFuction::UNUSED_DEPENDENCY_CHECK:
+        case ExecuteFunction::UNUSED_DEPENDENCY_CHECK:
             return "unused";
-        case ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION:
+        case ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION:
             return "cycle";
-        case ExcuteFuction::BUILD_TIME_ANALYZE:
+        case ExecuteFunction::BUILD_TIME_ANALYZE:
             return "build-time";
     }
 
     return "cycle";
 }
 
-ExcuteFuction ParseMode(const std::string& mode) {
+ExecuteFunction ParseMode(const std::string& mode) {
     if (mode == "unused") {
-        return ExcuteFuction::UNUSED_DEPENDENCY_CHECK;
+        return ExecuteFunction::UNUSED_DEPENDENCY_CHECK;
     }
     if (mode == "build-time") {
-        return ExcuteFuction::BUILD_TIME_ANALYZE;
+        return ExecuteFunction::BUILD_TIME_ANALYZE;
     }
-    return ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION;
+    return ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION;
 }
 
 std::string ExtractHeaderValue(const std::string& raw_request, const std::string& header_name) {
@@ -197,7 +319,7 @@ std::string Lowercase(std::string value) {
 std::string BuildTaskSearchableLower(const WebServer::AnalysisTask& task) {
     return Lowercase(
         task.id + "\n" + task.workspace_path + "\n" + task.message + "\n" + task.mode + "\n" +
-        task.bazel_binary);
+        task.bazel_binary + "\n" + task.target_scope);
 }
 
 void RefreshTaskDerivedFields(WebServer::AnalysisTask& task) {
@@ -224,6 +346,7 @@ json BuildTaskSummaryJson(const WebServer::AnalysisTask& task) {
         {"mode", task.mode},
         {"workspace_path", task.workspace_path},
         {"bazel_binary", task.bazel_binary},
+        {"target_scope", task.target_scope},
         {"include_tests", task.include_tests},
         {"cache_hit", task.cache_hit},
         {"total_ms", task.total_ms},
@@ -252,6 +375,7 @@ json TaskToJson(const WebServer::AnalysisTask& task) {
         {"mode", task.mode},
         {"workspace_path", task.workspace_path},
         {"bazel_binary", task.bazel_binary},
+        {"target_scope", task.target_scope},
         {"include_tests", task.include_tests},
         {"cache_hit", task.cache_hit},
         {"total_ms", task.total_ms},
@@ -271,6 +395,7 @@ WebServer::AnalysisTask TaskFromJson(const json& item) {
     task.mode = item.value("mode", "");
     task.workspace_path = item.value("workspace_path", "");
     task.bazel_binary = item.value("bazel_binary", "bazel");
+    task.target_scope = item.value("target_scope", "//...");
     task.include_tests = item.value("include_tests", false);
     task.cache_hit = item.value("cache_hit", false);
     task.total_ms = item.value("total_ms", 0.0);
@@ -291,6 +416,7 @@ void FillTaskMetadataFromResponse(WebServer::AnalysisTask& task, const std::stri
         task.mode = result.value("mode", task.mode);
         task.workspace_path = result.value("workspace_path", task.workspace_path);
         task.bazel_binary = result.value("bazel_binary", task.bazel_binary);
+        task.target_scope = result.value("target_scope", task.target_scope);
         task.include_tests = result.value("include_tests", task.include_tests);
         task.cache_hit = result.value("cache_hit", task.cache_hit);
         task.total_ms = result.value("performance", json::object()).value("total_ms", task.total_ms);
@@ -299,32 +425,101 @@ void FillTaskMetadataFromResponse(WebServer::AnalysisTask& task, const std::stri
     }
 }
 
+void SignalHandler(int signal) {
+    (void)signal;
+    if (g_server_instance) {
+        // Access shutdown_requested_ via the global; we set it through a helper.
+        // Since shutdown_requested_ is std::atomic<bool>, this is safe.
+        // We use a const_cast hack because the signal handler cannot call non-static
+        // methods, but writing to an atomic<bool> is safe.
+        const_cast<WebServer*>(g_server_instance)->shutdown_requested_.store(true);
+
+        // Close the listen socket to unblock accept()
+        int fd = const_cast<WebServer*>(g_server_instance)->listen_fd_.load();
+        if (fd >= 0) {
+            ::close(fd);
+            const_cast<WebServer*>(g_server_instance)->listen_fd_.store(-1);
+        }
+    }
+}
+
+std::string ExtractClientIp(const sockaddr_in& client_addr) {
+    char ip_str[INET_ADDRSTRLEN] = {};
+    ::inet_ntop(AF_INET, &client_addr.sin_addr, ip_str, sizeof(ip_str));
+    return std::string(ip_str);
+}
+
+std::int64_t CurrentEpochSeconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+double DurationMs(const std::chrono::steady_clock::time_point& start) {
+    const auto end = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(end - start).count();
+}
+
 }  // namespace
 
-WebServer::WebServer(CommandLineArgs base_args) : base_args_(std::move(base_args)) {
+WebServer::WebServer(CommandLineArgs base_args) : base_args_(std::move(base_args)), start_time_(std::chrono::steady_clock::now()) {
     LoadTaskHistory();
 }
 
 int WebServer::Run() {
     const int server_fd = CreateListenSocket();
+    listen_fd_.store(server_fd);
+    start_time_ = std::chrono::steady_clock::now();
+
+    // Register signal handlers for graceful shutdown
+    g_server_instance = this;
+    std::signal(SIGINT, SignalHandler);
+    std::signal(SIGTERM, SignalHandler);
 
     std::cout << "Web UI started at http://127.0.0.1:" << base_args_.port << std::endl;
     std::cout << "Press Ctrl+C to stop." << std::endl;
 
-    while (true) {
+    while (!shutdown_requested_.load()) {
         sockaddr_in client_addr{};
         socklen_t client_len = sizeof(client_addr);
         const int client_fd = accept(server_fd, reinterpret_cast<sockaddr*>(&client_addr), &client_len);
         if (client_fd < 0) {
+            if (shutdown_requested_.load()) {
+                break;
+            }
             LOG_WARN("Accept failed: " + std::string(std::strerror(errno)));
             continue;
         }
 
-        std::thread([this, client_fd]() {
-            HandleClient(client_fd);
+        std::string client_ip = ExtractClientIp(client_addr);
+        std::thread([this, client_fd, client_ip]() {
+            HandleClient(client_fd, client_ip);
         }).detach();
     }
 
+    LOG_INFO("Shutting down: waiting for active requests to complete...");
+
+    // Wait for active requests with timeout
+    const auto shutdown_start = std::chrono::steady_clock::now();
+    while (active_requests_.load() > 0) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - shutdown_start).count();
+        if (elapsed >= kGracefulShutdownTimeoutSeconds) {
+            LOG_WARN("Shutdown timeout reached with " + std::to_string(active_requests_.load()) + " active requests");
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    // Close listen socket if it hasn't been closed by signal handler
+    int fd = listen_fd_.exchange(-1);
+    if (fd >= 0) {
+        ::close(fd);
+    }
+
+    g_server_instance = nullptr;
+
+    LOG_INFO("Server shutdown complete.");
     return 0;
 }
 
@@ -360,7 +555,23 @@ int WebServer::CreateListenSocket() const {
     return server_fd;
 }
 
-void WebServer::HandleClient(int client_fd) const {
+void WebServer::HandleClient(int client_fd, const std::string& client_ip) const {
+    active_requests_.fetch_add(1);
+    const auto request_start = std::chrono::steady_clock::now();
+
+    // Ensure cleanup on any exit path
+    struct ClientGuard {
+        int fd;
+        const std::atomic<int>& counter;
+        const std::string& ip;
+        const std::chrono::steady_clock::time_point& start;
+        ~ClientGuard() {
+            ::close(fd);
+            counter.fetch_sub(1);
+        }
+    } guard{client_fd, active_requests_, client_ip, request_start};
+    (void)guard.start;  // used via DurationMs below
+
     std::string request_text;
     std::array<char, 4096> buffer{};
 
@@ -393,8 +604,36 @@ void WebServer::HandleClient(int client_fd) const {
     }
 
     HttpResponse response;
+    std::string method;
+    std::string path;
     try {
         const HttpRequest request = ParseRequest(request_text);
+        method = request.method;
+        path = request.route_path;
+
+        // Handle OPTIONS preflight
+        if (request.method == "OPTIONS") {
+            response = BuildOptionsResponse();
+            const double duration_ms = DurationMs(request_start);
+            LOG_INFO("[HTTP] " + method + " " + path + " -> " +
+                     std::to_string(response.status_code) + " (" +
+                     std::to_string(static_cast<int>(duration_ms)) + "ms)");
+            SendResponse(client_fd, response);
+            return;
+        }
+
+        // Rate limiting (skip for OPTIONS, already handled above)
+        if (!CheckRateLimit(client_ip)) {
+            response.status_code = 429;
+            response.content_type = "application/json; charset=utf-8";
+            response.body = json({{"ok", false}, {"error", "Rate limit exceeded"}}).dump(2);
+            const double duration_ms = DurationMs(request_start);
+            LOG_WARN("[HTTP] " + method + " " + path + " -> 429 RATE LIMITED (" +
+                     std::to_string(static_cast<int>(duration_ms)) + "ms) ip=" + client_ip);
+            SendResponse(client_fd, response);
+            return;
+        }
+
         response = RouteRequest(request);
     } catch (const std::invalid_argument& error) {
         response.status_code = 400;
@@ -406,8 +645,12 @@ void WebServer::HandleClient(int client_fd) const {
         response.body = json({{"ok", false}, {"error", error.what()}}).dump(2);
     }
 
+    const double duration_ms = DurationMs(request_start);
+    LOG_INFO("[HTTP] " + method + " " + path + " -> " +
+             std::to_string(response.status_code) + " (" +
+             std::to_string(static_cast<int>(duration_ms)) + "ms)");
+
     SendResponse(client_fd, response);
-    close(client_fd);
 }
 
 WebServer::HttpRequest WebServer::ParseRequest(const std::string& raw_request) const {
@@ -451,12 +694,28 @@ WebServer::HttpResponse WebServer::RouteRequest(const HttpRequest& request) cons
         return HttpResponse{200, "application/json; charset=utf-8", payload.dump(2)};
     }
 
+    if (request.method == "GET" && request.route_path == "/api/status") {
+        return HandleStatusRequest();
+    }
+
+    if (request.method == "GET" && request.route_path == "/api/config") {
+        return HandleConfigRequest();
+    }
+
     if (request.method == "GET" && request.route_path == "/api/cache") {
         return HandleCacheStatusRequest();
     }
 
     if (request.method == "GET" && request.route_path == "/api/environment") {
         return HandleEnvironmentRequest();
+    }
+
+    if (request.method == "POST" && request.route_path == "/api/preflight") {
+        return HandlePreflightRequest(request.body);
+    }
+
+    if (request.method == "POST" && request.route_path == "/api/watch_state") {
+        return HandleWatchStateRequest(request.body);
     }
 
     if (request.method == "POST" && request.route_path == "/api/cache/clear") {
@@ -494,6 +753,7 @@ WebServer::HttpResponse WebServer::HandleAnalyzeRequest(const std::string& body)
     request_args.workspace_path =
         request_json.value("workspace_path", request_args.workspace_path);
     request_args.bazel_binary = request_json.value("bazel_binary", request_args.bazel_binary);
+    request_args.target_scope = request_json.value("target_scope", request_args.target_scope);
     request_args.include_tests = request_json.value("include_tests", request_args.include_tests);
     request_args.execute_function = ParseMode(request_json.value("mode", ModeToString(request_args.execute_function)));
 
@@ -539,10 +799,144 @@ WebServer::HttpResponse WebServer::HandleAnalyzeRequest(const std::string& body)
     };
 }
 
+WebServer::HttpResponse WebServer::HandlePreflightRequest(const std::string& body) const {
+    const json request_json = json::parse(body.empty() ? "{}" : body);
+    const std::string workspace_path = request_json.value("workspace_path", "");
+    const std::string requested_bazel_binary = request_json.value("bazel_binary", base_args_.bazel_binary);
+    const std::string target_scope = request_json.value("target_scope", base_args_.target_scope);
+    const std::string mode = request_json.value("mode", ModeToString(base_args_.execute_function));
+    const std::string resolved_bazel_binary = ResolveBazelBinaryCandidate(requested_bazel_binary);
+
+    json checks = json::array();
+    bool runnable = true;
+
+    if (workspace_path.empty()) {
+        checks.push_back({
+            {"code", "workspace_missing"},
+            {"status", "error"},
+            {"label", "Workspace"},
+            {"message", "尚未填写 workspace 路径"},
+        });
+        runnable = false;
+    } else {
+        const std::filesystem::path workspace(workspace_path);
+        std::error_code error_code;
+        if (!std::filesystem::exists(workspace, error_code)) {
+            checks.push_back({
+                {"code", "workspace_not_found"},
+                {"status", "error"},
+                {"label", "Workspace"},
+                {"message", "workspace 路径不存在"},
+            });
+            runnable = false;
+        } else if (!std::filesystem::is_directory(workspace, error_code)) {
+            checks.push_back({
+                {"code", "workspace_not_directory"},
+                {"status", "error"},
+                {"label", "Workspace"},
+                {"message", "workspace 路径不是目录"},
+            });
+            runnable = false;
+        } else if (!IsBazelWorkspacePath(workspace)) {
+            checks.push_back({
+                {"code", "workspace_not_bazel"},
+                {"status", "error"},
+                {"label", "Workspace"},
+                {"message", "未检测到 MODULE.bazel / WORKSPACE / WORKSPACE.bazel"},
+            });
+            runnable = false;
+        } else {
+            checks.push_back({
+                {"code", "workspace_ready"},
+                {"status", "ok"},
+                {"label", "Workspace"},
+                {"message", "workspace 可用于分析"},
+            });
+        }
+    }
+
+    if (target_scope.empty()) {
+        checks.push_back({
+            {"code", "target_scope_missing"},
+            {"status", "error"},
+            {"label", "分析范围"},
+            {"message", "尚未填写分析范围"},
+        });
+        runnable = false;
+    } else {
+        checks.push_back({
+            {"code", "target_scope_ready"},
+            {"status", "ok"},
+            {"label", "分析范围"},
+            {"message", std::string("当前范围：") + target_scope},
+        });
+    }
+
+    if (!LooksLikeKnownMode(mode)) {
+        checks.push_back({
+            {"code", "mode_invalid"},
+            {"status", "error"},
+            {"label", "分析模式"},
+            {"message", "分析模式无效"},
+        });
+        runnable = false;
+    } else {
+        checks.push_back({
+            {"code", "mode_ready"},
+            {"status", "ok"},
+            {"label", "分析模式"},
+            {"message", std::string("当前模式：") + mode},
+        });
+    }
+
+    if (!IsRunnableBazelBinary(requested_bazel_binary)) {
+        checks.push_back({
+            {"code", "bazel_unavailable"},
+            {"status", "error"},
+            {"label", "Bazel"},
+            {"message", "未检测到可用 Bazel 可执行文件"},
+        });
+        runnable = false;
+    } else {
+        checks.push_back({
+            {"code", "bazel_ready"},
+            {"status", "ok"},
+            {"label", "Bazel"},
+            {"message", resolved_bazel_binary.empty() ? "Bazel 可执行文件可用" : std::string("Bazel 可执行文件：") + resolved_bazel_binary},
+        });
+    }
+
+    const std::string summary = runnable
+        ? "预检通过，可以开始分析"
+        : "预检未通过，请先修复错误项";
+
+    json response = {
+        {"ok", true},
+        {"runnable", runnable},
+        {"summary", summary},
+        {"workspace_path", workspace_path},
+        {"requested_bazel_binary", requested_bazel_binary},
+        {"resolved_bazel_binary", resolved_bazel_binary},
+        {"target_scope", target_scope},
+        {"mode", mode},
+        {"checks", checks},
+    };
+
+    return HttpResponse{200, "application/json; charset=utf-8", response.dump(2)};
+}
+
+WebServer::HttpResponse WebServer::HandleWatchStateRequest(const std::string& body) const {
+    const json request_json = json::parse(body.empty() ? "{}" : body);
+    const std::string workspace_path = request_json.value("workspace_path", "");
+    const json response = BuildWorkspaceWatchState(workspace_path);
+    return HttpResponse{200, "application/json; charset=utf-8", response.dump(2)};
+}
+
 std::string WebServer::BuildCacheKey(const CommandLineArgs& args) const {
     std::ostringstream os;
     os << args.workspace_path << '\n'
        << args.bazel_binary << '\n'
+       << args.target_scope << '\n'
        << static_cast<int>(args.execute_function) << '\n'
        << (args.include_tests ? "1" : "0");
     return os.str();
@@ -559,6 +953,7 @@ std::string WebServer::BuildAnalyzeResponseBody(
         {"mode", ModeToString(args.execute_function)},
         {"workspace_path", args.workspace_path},
         {"bazel_binary", args.bazel_binary},
+        {"target_scope", args.target_scope},
         {"include_tests", args.include_tests},
         {"cache_hit", cache_hit},
         {"performance", {
@@ -758,6 +1153,7 @@ std::string WebServer::CreateTask(const CommandLineArgs& request_args) const {
         ModeToString(request_args.execute_function),
         request_args.workspace_path,
         request_args.bazel_binary,
+        request_args.target_scope,
         request_args.include_tests,
         false,
         0.0,
@@ -790,6 +1186,7 @@ void WebServer::UpdateTaskStatus(
             "",
             "",
             "bazel",
+            "//...",
             false,
             false,
             0.0,
@@ -833,20 +1230,20 @@ void WebServer::RunAnalyzeTask(
         UpdateTaskStatus(task_id, "running", "准备分析环境…");
         BazelAnalyzerSDK sdk(request_args);
 
-        if (request_args.execute_function == ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION ||
-            request_args.execute_function == ExcuteFuction::UNUSED_DEPENDENCY_CHECK) {
+        if (request_args.execute_function == ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION ||
+            request_args.execute_function == ExecuteFunction::UNUSED_DEPENDENCY_CHECK) {
             UpdateTaskStatus(task_id, "running", "解析 Bazel 目标与依赖图…");
             const auto reports = sdk.renderDependencyJsonAndHtmlReports();
             UpdateTaskStatus(task_id, "running", "生成 cycle / unused 报告…");
 
             CommandLineArgs cycle_args = request_args;
-            cycle_args.execute_function = ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION;
+            cycle_args.execute_function = ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION;
             const std::string cycle_cache_key = BuildCacheKey(cycle_args);
             const std::string cycle_response_body =
                 BuildAnalyzeResponseBody(cycle_args, reports.cycle, false, sdk.getLastPerformanceInfo());
 
             CommandLineArgs unused_args = request_args;
-            unused_args.execute_function = ExcuteFuction::UNUSED_DEPENDENCY_CHECK;
+            unused_args.execute_function = ExecuteFunction::UNUSED_DEPENDENCY_CHECK;
             const std::string unused_cache_key = BuildCacheKey(unused_args);
             const std::string unused_response_body =
                 BuildAnalyzeResponseBody(unused_args, reports.unused, false, sdk.getLastPerformanceInfo());
@@ -861,7 +1258,7 @@ void WebServer::RunAnalyzeTask(
                 task_id,
                 "completed",
                 "分析完成。",
-                request_args.execute_function == ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION
+                request_args.execute_function == ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION
                     ? cycle_response_body
                     : unused_response_body);
             return;
@@ -882,11 +1279,93 @@ void WebServer::RunAnalyzeTask(
     }
 }
 
+WebServer::HttpResponse WebServer::BuildOptionsResponse() const {
+    return HttpResponse{204, "text/plain; charset=utf-8", ""};
+}
+
+bool WebServer::CheckRateLimit(const std::string& client_ip) const {
+    const std::int64_t now_ms = CurrentEpochMillis();
+    const std::int64_t window_start = now_ms - static_cast<std::int64_t>(kRateLimitWindowSeconds) * 1000;
+
+    std::lock_guard<std::mutex> lock(rate_limit_mutex_);
+    auto& window = rate_limit_windows_[client_ip];
+
+    // Remove entries outside the sliding window
+    while (!window.empty() && window.front() < window_start) {
+        window.pop_front();
+    }
+
+    if (static_cast<int>(window.size()) >= kRateLimitMaxRequests) {
+        return false;
+    }
+
+    window.push_back(now_ms);
+    return true;
+}
+
+void WebServer::CleanupRateLimitWindow(const std::string& client_ip, std::int64_t now_ms) const {
+    const std::int64_t window_start = now_ms - static_cast<std::int64_t>(kRateLimitWindowSeconds) * 1000;
+    auto it = rate_limit_windows_.find(client_ip);
+    if (it == rate_limit_windows_.end()) {
+        return;
+    }
+    auto& window = it->second;
+    while (!window.empty() && window.front() < window_start) {
+        window.pop_front();
+    }
+    if (window.empty()) {
+        rate_limit_windows_.erase(it);
+    }
+}
+
+WebServer::HttpResponse WebServer::HandleStatusRequest() const {
+    const auto uptime_duration = std::chrono::steady_clock::now() - start_time_;
+    const double uptime_seconds = std::chrono::duration<double>(uptime_duration).count();
+
+    size_t cache_size = 0;
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex_);
+        cache_size = analyze_cache_.size();
+    }
+
+    size_t task_count = 0;
+    {
+        std::lock_guard<std::mutex> lock(tasks_mutex_);
+        task_count = tasks_.size();
+    }
+
+    const int active = active_requests_.load();
+
+    json response = {
+        {"ok", true},
+        {"uptime_seconds", std::round(uptime_seconds * 100.0) / 100.0},
+        {"cache_size", cache_size},
+        {"task_count", task_count},
+        {"active_requests", active},
+    };
+
+    return HttpResponse{200, "application/json; charset=utf-8", response.dump(2)};
+}
+
+WebServer::HttpResponse WebServer::HandleConfigRequest() const {
+    json response = {
+        {"ok", true},
+        {"port", base_args_.port},
+        {"workspace", base_args_.workspace_path},
+        {"bazel_binary", base_args_.bazel_binary},
+    };
+
+    return HttpResponse{200, "application/json; charset=utf-8", response.dump(2)};
+}
+
 void WebServer::SendResponse(int client_fd, const HttpResponse& response) const {
     std::ostringstream os;
     os << "HTTP/1.1 " << response.status_code << " " << BuildStatusText(response.status_code) << "\r\n";
     os << "Content-Type: " << response.content_type << "\r\n";
     os << "Content-Length: " << response.body.size() << "\r\n";
+    os << "Access-Control-Allow-Origin: *\r\n";
+    os << "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n";
+    os << "Access-Control-Allow-Headers: Content-Type\r\n";
     os << "Connection: close\r\n\r\n";
     os << response.body;
 
@@ -909,10 +1388,14 @@ std::string WebServer::BuildStatusText(int status_code) {
     switch (status_code) {
         case 200:
             return "OK";
+        case 204:
+            return "No Content";
         case 400:
             return "Bad Request";
         case 404:
             return "Not Found";
+        case 429:
+            return "Too Many Requests";
         case 500:
             return "Internal Server Error";
         default:

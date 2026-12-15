@@ -2,10 +2,13 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_OUTPUT="${BUILD_OUTPUT:-/tmp/bazel-deps-analyzer}"
+RESULTS_DIR="${RESULTS_DIR:-/tmp/bazel-deps-checker-benchmarks}"
+BUILD_OUTPUT="${BUILD_OUTPUT:-${RESULTS_DIR}/bazel-deps-analyzer}"
 PORT="${PORT:-18093}"
 WORKSPACE_PATH="${WORKSPACE_PATH:-$ROOT_DIR}"
 SAMPLES="${SAMPLES:-3}"
+
+mkdir -p "$RESULTS_DIR"
 
 cleanup() {
   if [[ -n "${SERVER_PID:-}" ]]; then
@@ -137,10 +140,10 @@ PAYLOAD_CYCLE="{\"mode\":\"cycle\",\"workspace_path\":\"${WORKSPACE_PATH}\",\"ba
 PAYLOAD_UNUSED="{\"mode\":\"unused\",\"workspace_path\":\"${WORKSPACE_PATH}\",\"bazel_binary\":\"bazel\",\"include_tests\":false}"
 
 echo "[4/5] Measuring cold cycle request..."
-COLD_MS="$(collect_samples_to_file "Cold cycle" measure_cold_cycle /tmp/bazel-deps-checker-cold-benchmark.log)"
+COLD_MS="$(collect_samples_to_file "Cold cycle" measure_cold_cycle "${RESULTS_DIR}/cache-cold-cycle.log")"
 
 echo "[5/5] Measuring warm unused request after cycle warm-up..."
-WARM_MS="$(collect_samples_to_file "Warm unused" measure_warm_unused /tmp/bazel-deps-checker-warm-benchmark.log)"
+WARM_MS="$(collect_samples_to_file "Warm unused" measure_warm_unused "${RESULTS_DIR}/cache-warm-unused.log")"
 
 python3 - <<PY
 cold_ms = float("${COLD_MS}")
@@ -148,3 +151,16 @@ warm_ms = float("${WARM_MS}")
 ratio = warm_ms / cold_ms if cold_ms else 0.0
 print(f"Warm/Cold ratio: {ratio:.3f}")
 PY
+
+cat > "${RESULTS_DIR}/cache-summary.txt" <<EOF
+Cold cycle median: ${COLD_MS} ms
+Warm unused median: ${WARM_MS} ms
+Warm/Cold ratio: $(python3 - <<PY
+cold_ms = float("${COLD_MS}")
+warm_ms = float("${WARM_MS}")
+print(f"{(warm_ms / cold_ms if cold_ms else 0.0):.3f}")
+PY
+)
+EOF
+
+echo "Cache benchmark summary saved to: ${RESULTS_DIR}/cache-summary.txt"

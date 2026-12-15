@@ -447,6 +447,98 @@ std::string WebServer::BuildUiPage() {
       box-shadow: 0 0 0 4px rgba(120,168,255,.14);
       animation: pulse 1.3s infinite ease-in-out;
     }
+    .preflight-panel {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.06);
+      background: rgba(255,255,255,.025);
+    }
+    .preflight-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+    .preflight-head strong {
+      color: var(--text);
+      font-size: 14px;
+    }
+    .preflight-head span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .preflight-status {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.04);
+      color: var(--text-soft);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .preflight-status.ok {
+      border-color: rgba(52,211,153,.22);
+      color: #d8ffed;
+      background: rgba(52,211,153,.08);
+    }
+    .preflight-status.error {
+      border-color: rgba(248,113,113,.22);
+      color: #ffd8d8;
+      background: rgba(248,113,113,.08);
+    }
+    .preflight-status.loading {
+      border-color: rgba(120,168,255,.22);
+      color: #d9e8ff;
+      background: rgba(120,168,255,.08);
+    }
+    .preflight-checks {
+      display: grid;
+      gap: 8px;
+    }
+    .preflight-check {
+      display: grid;
+      gap: 4px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.05);
+      background: rgba(8,14,25,.24);
+    }
+    .preflight-check-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .preflight-check-head strong {
+      color: var(--text);
+      font-size: 13px;
+    }
+    .preflight-check-head span {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+    .preflight-check.error .preflight-check-head span {
+      color: #ffd8d8;
+    }
+    .preflight-check.ok .preflight-check-head span {
+      color: #d8ffed;
+    }
+    .preflight-check p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
     )HTML") + std::string(R"HTML(    .helper-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -714,6 +806,23 @@ std::string WebServer::BuildUiPage() {
       gap: 10px;
       justify-items: end;
     }
+    .compare-control-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      align-items: center;
+    }
+    .compare-control-row label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .compare-select {
+      min-width: 220px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+    }
     .toolbar-copy {
       color: var(--muted);
       font-size: 12px;
@@ -744,6 +853,112 @@ std::string WebServer::BuildUiPage() {
       background: linear-gradient(135deg, rgba(120,168,255,.95), rgba(79,143,255,.85));
       border-color: transparent;
       box-shadow: 0 10px 20px rgba(79, 143, 255, 0.22);
+    }
+    .issues-toolbar {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .issues-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .issues-filters input,
+    .issues-filters select {
+      min-width: 150px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    .issues-summary {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .issue-list {
+      display: grid;
+      gap: 10px;
+    }
+    .issue-row {
+      display: grid;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.06);
+      background: rgba(8,14,25,.28);
+    }
+    .issue-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+    .issue-head strong {
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .issue-meta {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+      word-break: break-word;
+    }
+    .issue-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .issue-actions button {
+      padding: 9px 12px;
+      border-radius: 12px;
+    }
+    .phase-list {
+      display: grid;
+      gap: 10px;
+    }
+    .phase-row {
+      display: grid;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.05);
+      background: rgba(8,14,25,.24);
+    }
+    .phase-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .phase-head strong {
+      color: var(--text);
+      font-size: 13px;
+    }
+    .phase-head span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .phase-bar-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      overflow: hidden;
+    }
+    .phase-bar-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(135deg, rgba(120,168,255,.9), rgba(79,143,255,.85));
+    }
+    .phase-caption {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
     }
     .results {
       display: grid;
@@ -1061,6 +1276,9 @@ std::string WebServer::BuildUiPage() {
       .results-toolbar-wrap {
         justify-items: start;
       }
+      .compare-control-row {
+        justify-content: flex-start;
+      }
       .toolbar-copy {
         text-align: left;
       }
@@ -1148,6 +1366,14 @@ std::string WebServer::BuildUiPage() {
               <input id="bazel_binary" name="bazel_binary" value="bazel" placeholder="bazel" autocomplete="off">
               <div id="bazel-binary-hint" class="field-tip">正在检测本机 Bazel 环境…</div>
             </div>
+
+            <div class="input-group">
+              <div class="field-label">
+                <span>分析范围</span>
+                <span class="field-tip">默认 //...</span>
+              </div>
+              <input id="target_scope" name="target_scope" value="//..." placeholder="//foo/... 或 //foo/bar:all" autocomplete="off">
+            </div>
           </div>
 
           <div class="form-section">
@@ -1204,6 +1430,17 @@ std::string WebServer::BuildUiPage() {
                 <span class="switch-track"></span>
               </label>
             </div>
+
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <strong>自动监听并重跑</strong>
+                <span>开启后，配置变化或检测到工作区源码/BUILD 文件变化时，会自动重新分析。</span>
+              </div>
+              <label class="switch" aria-label="自动监听并重跑">
+                <input id="auto_rerun" name="auto_rerun" type="checkbox">
+                <span class="switch-track"></span>
+              </label>
+            </div>
           </div>
 
           <div class="action-row">
@@ -1216,6 +1453,7 @@ std::string WebServer::BuildUiPage() {
           <span class="status-dot"></span>
           <span id="status-text">等待执行。</span>
         </div>
+        <div id="preflight-panel" class="preflight-panel"></div>
 
         <div class="support-stack">
           <div class="helper-card">
@@ -1255,8 +1493,17 @@ std::string WebServer::BuildUiPage() {
           </div>
           <div class="results-toolbar-wrap">
             <div class="toolbar-copy">默认先看摘要，需要汇报时切 HTML，需要排查时切 JSON。</div>
+            <div class="compare-control-row">
+              <label for="baseline-select">对比基线</label>
+              <select id="baseline-select" class="compare-select">
+                <option value="">自动选择最近成功任务</option>
+              </select>
+              <button id="pin-current-baseline" class="secondary-button" type="button">固定当前结果为基线</button>
+              <button id="clear-baseline" class="secondary-button" type="button">恢复自动</button>
+            </div>
             <div class="toolbar">
               <button id="show-summary" type="button" class="active">摘要</button>
+              <button id="show-issues" type="button">Issues</button>
               <button id="show-compare" type="button">对比</button>
               <button id="show-html" type="button">HTML</button>
               <button id="show-json" type="button">JSON</button>
@@ -1295,9 +1542,13 @@ std::string WebServer::BuildUiPage() {
     const resetButton = document.getElementById('reset-button');
     const modeSelectEl = document.getElementById('mode');
     const modeButtons = Array.from(document.querySelectorAll('.mode-card'));
+    const baselineSelectEl = document.getElementById('baseline-select');
+    const pinCurrentBaselineButtonEl = document.getElementById('pin-current-baseline');
+    const clearBaselineButtonEl = document.getElementById('clear-baseline');
     let activePollTimer = null;
     const toolbarButtons = {
       summary: document.getElementById('show-summary'),
+      issues: document.getElementById('show-issues'),
       compare: document.getElementById('show-compare'),
       html: document.getElementById('show-html'),
       json: document.getElementById('show-json')
@@ -1306,6 +1557,7 @@ std::string WebServer::BuildUiPage() {
     let latestPayload = null;
     let latestPayloadTaskId = '';
     let comparePayload = null;
+    let selectedBaselineTaskId = '';
     let latestCacheStatus = null;
     let latestTaskHistory = [];
     let latestTaskHistoryTotal = 0;
@@ -1321,15 +1573,30 @@ std::string WebServer::BuildUiPage() {
       limit: 8,
       offset: 0
     };
+    let issueFilters = {
+      q: '',
+      type: '',
+      severity: ''
+    };
     let taskSearchDebounceTimer = null;
     let activeTaskPollAttempts = 0;
     let preferencesReady = false;
     let environmentInfo = null;
+    let preflightInfo = null;
+    let preflightDebounceTimer = null;
+    let watchStateInfo = null;
+    let watchPollTimer = null;
+    let autoRerunDebounceTimer = null;
+    let pendingAutoRerunReason = '';
+    let analysisInFlight = false;
     const workspaceInputEl = document.getElementById('workspace_path');
     const bazelInputEl = document.getElementById('bazel_binary');
+    const targetScopeEl = document.getElementById('target_scope');
     const bazelBinaryHintEl = document.getElementById('bazel-binary-hint');
+    const preflightPanelEl = document.getElementById('preflight-panel');
     const includeTestsEl = document.getElementById('include_tests');
     const forceRefreshEl = document.getElementById('force_refresh');
+    const autoRerunEl = document.getElementById('auto_rerun');
     const recentWorkspacesPanelEl = document.getElementById('recent-workspaces-panel');
     const presetPanelEl = document.getElementById('preset-panel');
     const savePresetButtonEl = document.getElementById('save-preset-button');
@@ -1445,6 +1712,7 @@ std::string WebServer::BuildUiPage() {
           <div class="task-entry-path">${escapeHtml(task.workspace_path || task.message || '未记录 workspace')}</div>
           <div class="task-entry-meta">更新时间：${escapeHtml(formatDateTime(task.updated_at_ms))}${task.total_ms ? ` · 总耗时 ${escapeHtml(Number(task.total_ms).toFixed(2))}ms` : ''}${task.bazel_binary ? ` · ${escapeHtml(task.bazel_binary)}` : ''}</div>
           <div class="tag-list">
+            ${task.target_scope ? `<span class="tag">${escapeHtml(task.target_scope)}</span>` : ''}
             ${task.include_tests ? '<span class="tag">tests</span>' : ''}
             ${task.cache_hit ? '<span class="tag success">cache</span>' : ''}
           </div>
@@ -1524,6 +1792,7 @@ std::string WebServer::BuildUiPage() {
           <div class="tag-list">
             <span class="tag">${escapeHtml(task.task_id)}</span>
             <span class="tag ${taskStatusTone(task.status)}">${escapeHtml(task.status)}</span>
+            ${task.target_scope ? `<span class="tag">${escapeHtml(task.target_scope)}</span>` : ''}
             ${task.include_tests ? '<span class="tag">tests</span>' : ''}
             ${task.cache_hit ? '<span class="tag success">cache</span>' : ''}
             ${task.bazel_binary ? `<span class="tag">${escapeHtml(task.bazel_binary)}</span>` : ''}
@@ -1549,6 +1818,7 @@ std::string WebServer::BuildUiPage() {
                 <button class="secondary-button drawer-rerun-button" type="button">重新运行</button>
                 <button class="secondary-button drawer-open-button" type="button" ${task.status === 'completed' ? '' : 'disabled'}>打开结果</button>
                 <button class="secondary-button drawer-compare-button" type="button" ${task.status === 'completed' ? '' : 'disabled'}>查看对比</button>
+                <button class="secondary-button drawer-pin-baseline-button" type="button" ${task.status === 'completed' ? '' : 'disabled'}>设为基线</button>
               </div>
             </div>
             <div class="drawer-action-group">
@@ -1619,7 +1889,7 @@ std::string WebServer::BuildUiPage() {
       return `
         <div class="item">
           <strong>趋势对比</strong>
-          <span>基线任务：${escapeHtml(baselineTask.task_id)} · ${escapeHtml(formatDateTime(baselineTask.updated_at_ms))}</span>
+          <span>基线任务：${escapeHtml(baselineTask.task_id)} · ${escapeHtml(formatDateTime(baselineTask.updated_at_ms))}${selectedBaselineTaskId === baselineTask.task_id ? ' · 手动指定' : ' · 自动选择'}</span>
           <div class="metric-grid" style="margin-top:12px;">
             ${metricsHtml}
           </div>
@@ -1751,16 +2021,42 @@ std::string WebServer::BuildUiPage() {
         candidate.status === 'completed' &&
         candidate.task_id !== excludeTaskId &&
         candidate.mode === task.mode &&
-        candidate.workspace_path === task.workspace_path);
+        candidate.workspace_path === task.workspace_path &&
+        (candidate.target_scope || '//...') === (task.target_scope || '//...'));
+    }
+
+    function getComparableTasksForPayload(payload, excludeTaskId = '') {
+      if (!payload || !payload.ok) {
+        return [];
+      }
+      return latestTaskHistory.filter((candidate) =>
+        candidate.status === 'completed' &&
+        candidate.task_id !== excludeTaskId &&
+        candidate.mode === payload.mode &&
+        candidate.workspace_path === payload.workspace_path &&
+        (candidate.target_scope || '//...') === (payload.target_scope || '//...'));
+    }
+
+    function getSelectedBaselineTask(payload) {
+      if (!selectedBaselineTaskId || !payload || !payload.ok) {
+        return null;
+      }
+      return getComparableTasksForPayload(payload, latestPayloadTaskId)
+        .find((candidate) => candidate.task_id === selectedBaselineTaskId) || null;
     }
 
     function findComparableTask(payload) {
       if (!payload || !payload.ok) {
         return null;
       }
+      const selected = getSelectedBaselineTask(payload);
+      if (selected) {
+        return selected;
+      }
       return findComparableTaskForTask({
         mode: payload.mode,
-        workspace_path: payload.workspace_path
+        workspace_path: payload.workspace_path,
+        target_scope: payload.target_scope || '//...'
       }, latestPayloadTaskId);
     }
 
@@ -1780,10 +2076,33 @@ std::string WebServer::BuildUiPage() {
       return comparePayload;
     }
 
+    function renderBaselineSelector() {
+      if (!baselineSelectEl) {
+        return;
+      }
+      const comparableTasks = getComparableTasksForPayload(latestPayload, latestPayloadTaskId);
+      baselineSelectEl.innerHTML = [
+        '<option value="">自动选择最近成功任务</option>',
+        ...comparableTasks.map((task) =>
+          `<option value="${escapeHtml(task.task_id)}">${escapeHtml(task.task_id)} · ${escapeHtml(formatDateTime(task.updated_at_ms))}</option>`)
+      ].join('');
+      baselineSelectEl.value = selectedBaselineTaskId && comparableTasks.some((task) => task.task_id === selectedBaselineTaskId)
+        ? selectedBaselineTaskId
+        : '';
+      baselineSelectEl.disabled = !comparableTasks.length;
+      if (pinCurrentBaselineButtonEl) {
+        pinCurrentBaselineButtonEl.disabled = !(latestPayload && latestPayload.ok && latestPayloadTaskId);
+      }
+      if (clearBaselineButtonEl) {
+        clearBaselineButtonEl.disabled = !selectedBaselineTaskId;
+      }
+    }
+
     function buildCurrentFormPayload() {
       return {
         workspace_path: workspaceInputEl.value.trim(),
         bazel_binary: bazelInputEl.value.trim() || 'bazel',
+        target_scope: targetScopeEl.value.trim() || '//...',
         mode: modeSelectEl.value,
         include_tests: includeTestsEl.checked,
         force_refresh: forceRefreshEl.checked
@@ -1793,7 +2112,10 @@ std::string WebServer::BuildUiPage() {
     function createPresetName(payload) {
       const workspaceName = normalizeWorkspaceName(payload.workspace_path);
       const modeName = normalizeModeLabel(payload.mode || 'cycle');
-      return `${workspaceName} · ${modeName}${payload.include_tests ? ' · tests' : ''}`;
+      const scopeSuffix = payload.target_scope && payload.target_scope !== '//...'
+        ? ` · ${payload.target_scope}`
+        : '';
+      return `${workspaceName} · ${modeName}${scopeSuffix}${payload.include_tests ? ' · tests' : ''}`;
     }
 
     function sanitizePresets(presets) {
@@ -1803,6 +2125,7 @@ std::string WebServer::BuildUiPage() {
           name: String(preset.name || '').trim(),
           workspace_path: String(preset.workspace_path || '').trim(),
           bazel_binary: String(preset.bazel_binary || 'bazel').trim() || 'bazel',
+          target_scope: String(preset.target_scope || '//...').trim() || '//...',
           mode: String(preset.mode || 'cycle'),
           include_tests: Boolean(preset.include_tests),
           force_refresh: Boolean(preset.force_refresh),
@@ -1839,8 +2162,11 @@ std::string WebServer::BuildUiPage() {
         recentWorkspaces = Array.isArray(data.recentWorkspaces) ? data.recentWorkspaces.slice(0, 6) : [];
         favoriteWorkspaces = Array.isArray(data.favoriteWorkspaces) ? data.favoriteWorkspaces.slice(0, 8) : [];
         analysisPresets = sanitizePresets(data.analysisPresets);
+        if (data.selectedBaselineTaskId) selectedBaselineTaskId = data.selectedBaselineTaskId;
         if (data.workspace_path) workspaceInputEl.value = data.workspace_path;
         if (data.bazel_binary) bazelInputEl.value = data.bazel_binary;
+        if (data.target_scope) targetScopeEl.value = data.target_scope;
+        if (typeof data.auto_rerun === 'boolean') autoRerunEl.checked = data.auto_rerun;
         if (typeof data.include_tests === 'boolean') includeTestsEl.checked = data.include_tests;
         if (typeof data.force_refresh === 'boolean') forceRefreshEl.checked = data.force_refresh;
         if (data.mode) setMode(data.mode);
@@ -1853,9 +2179,12 @@ std::string WebServer::BuildUiPage() {
         window.localStorage.setItem(preferencesStorageKey, JSON.stringify({
           workspace_path: workspaceInputEl.value.trim(),
           bazel_binary: bazelInputEl.value.trim() || 'bazel',
+          target_scope: targetScopeEl.value.trim() || '//...',
+          auto_rerun: autoRerunEl.checked,
           include_tests: includeTestsEl.checked,
           force_refresh: forceRefreshEl.checked,
           mode: modeSelectEl.value,
+          selectedBaselineTaskId,
           recentWorkspaces,
           favoriteWorkspaces,
           analysisPresets
@@ -1869,7 +2198,7 @@ std::string WebServer::BuildUiPage() {
         return;
       }
       const presetKey = analysisPresets
-        .map((preset) => `${preset.id}|${preset.name}|${preset.workspace_path}|${preset.mode}|${preset.last_used_ms}|${preset.include_tests ? 1 : 0}|${preset.force_refresh ? 1 : 0}`)
+        .map((preset) => `${preset.id}|${preset.name}|${preset.workspace_path}|${preset.target_scope}|${preset.mode}|${preset.last_used_ms}|${preset.include_tests ? 1 : 0}|${preset.force_refresh ? 1 : 0}`)
         .join('~');
       if (renderState.presetKey === presetKey) {
         return;
@@ -1903,6 +2232,7 @@ std::string WebServer::BuildUiPage() {
           </div>
           <div class="tag-list">
             <span class="tag">${escapeHtml(normalizeModeLabel(preset.mode))}</span>
+            <span class="tag">${escapeHtml(preset.target_scope || '//...')}</span>
             <span class="tag">${escapeHtml(preset.bazel_binary || 'bazel')}</span>
             ${preset.include_tests ? '<span class="tag">tests</span>' : ''}
             ${preset.force_refresh ? '<span class="tag warning">force</span>' : ''}
@@ -1939,6 +2269,7 @@ std::string WebServer::BuildUiPage() {
         name: trimmedName,
         workspace_path: payload.workspace_path,
         bazel_binary: payload.bazel_binary,
+        target_scope: payload.target_scope,
         mode: payload.mode,
         include_tests: payload.include_tests,
         force_refresh: payload.force_refresh,
@@ -2039,6 +2370,7 @@ std::string WebServer::BuildUiPage() {
       }
       workspaceInputEl.value = task.workspace_path || '';
       bazelInputEl.value = task.bazel_binary || 'bazel';
+      targetScopeEl.value = task.target_scope || '//...';
       includeTestsEl.checked = Boolean(task.include_tests);
       setMode(task.mode || 'cycle');
       savePreferences();
@@ -2326,7 +2658,7 @@ std::string WebServer::BuildUiPage() {
 
     function updateResultsMeta(payload) {
       const metaKey = payload && payload.ok
-        ? `${payload.mode}|${payload.workspace_path}|${payload.include_tests ? 1 : 0}|${payload.cache_hit ? 1 : 0}`
+        ? `${payload.mode}|${payload.workspace_path}|${payload.target_scope || '//...'}|${payload.include_tests ? 1 : 0}|${payload.cache_hit ? 1 : 0}`
         : 'empty';
       if (renderState.resultsMetaKey === metaKey) {
         return;
@@ -2340,6 +2672,7 @@ std::string WebServer::BuildUiPage() {
       const chips = [
         `模式：${normalizeModeLabel(payload.mode)}`,
         `Workspace：${payload.workspace_path || '-'}`,
+        `范围：${payload.target_scope || '//...'}`,
         payload.include_tests ? '包含测试目标' : '不含测试目标',
         payload.cache_hit ? '结果来自缓存' : '结果为实时分析'
       ];
@@ -2372,6 +2705,81 @@ std::string WebServer::BuildUiPage() {
       bazelBinaryHintEl.textContent = '未检测到可用 Bazel；请安装 bazel / bazelisk，或在此填写 Bazel 可执行文件绝对路径。';
     }
 
+    function renderPreflightPanel() {
+      if (!preflightPanelEl) {
+        return;
+      }
+      if (!preflightInfo) {
+        preflightPanelEl.innerHTML = `
+          <div class="preflight-head">
+            <div>
+              <strong>运行前预检</strong>
+              <span>填写 workspace、Bazel 路径和分析模式后，会在这里展示可运行性检查。</span>
+            </div>
+            <span class="preflight-status loading">等待输入</span>
+          </div>`;
+        return;
+      }
+
+      const statusClass = preflightInfo.runnable ? 'ok' : 'error';
+      const statusText = preflightInfo.runnable ? '可运行' : '需修复';
+      const checks = Array.isArray(preflightInfo.checks) ? preflightInfo.checks : [];
+      preflightPanelEl.innerHTML = `
+        <div class="preflight-head">
+          <div>
+            <strong>运行前预检</strong>
+            <span>${escapeHtml(preflightInfo.summary || '预检完成')}</span>
+          </div>
+          <span class="preflight-status ${statusClass}">${statusText}</span>
+        </div>
+        <div class="preflight-checks">
+          ${checks.map((check) => `
+            <div class="preflight-check ${escapeHtml(check.status || '')}">
+              <div class="preflight-check-head">
+                <strong>${escapeHtml(check.label || '检查项')}</strong>
+                <span>${escapeHtml(check.status || 'unknown')}</span>
+              </div>
+              <p>${escapeHtml(check.message || '')}</p>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    async function refreshPreflight(payload = null) {
+      const currentPayload = payload || buildCurrentFormPayload();
+      try {
+        const response = await fetch('/api/preflight', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentPayload)
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || '预检失败');
+        }
+        preflightInfo = data;
+        renderPreflightPanel();
+        return data;
+      } catch (error) {
+        preflightInfo = {
+          runnable: false,
+          summary: error && error.message ? error.message : '预检失败',
+          checks: []
+        };
+        renderPreflightPanel();
+        return preflightInfo;
+      }
+    }
+
+    function schedulePreflightRefresh() {
+      if (preflightDebounceTimer) {
+        clearTimeout(preflightDebounceTimer);
+      }
+      preflightDebounceTimer = setTimeout(() => {
+        refreshPreflight();
+      }, 220);
+    }
+
     async function refreshEnvironmentInfo() {
       try {
         const response = await fetch('/api/environment');
@@ -2393,6 +2801,77 @@ std::string WebServer::BuildUiPage() {
         };
         renderBazelEnvironmentHint();
       }
+    }
+
+    function stopWorkspaceWatch() {
+      if (watchPollTimer) {
+        clearTimeout(watchPollTimer);
+        watchPollTimer = null;
+      }
+      watchStateInfo = null;
+    }
+
+    async function refreshWorkspaceWatchState() {
+      try {
+        const response = await fetch('/api/watch_state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            workspace_path: workspaceInputEl.value.trim()
+          })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || '监听状态读取失败');
+        }
+        return data;
+      } catch (error) {
+        return {
+          ok: false,
+          watchable: false,
+          fingerprint: '',
+          tracked_file_count: 0,
+          summary: error && error.message ? error.message : '监听状态读取失败'
+        };
+      }
+    }
+
+    async function pollWorkspaceWatch() {
+      if (!autoRerunEl || !autoRerunEl.checked) {
+        stopWorkspaceWatch();
+        return;
+      }
+      const state = await refreshWorkspaceWatchState();
+      if (state.watchable) {
+        if (watchStateInfo && watchStateInfo.fingerprint && state.fingerprint !== watchStateInfo.fingerprint) {
+          watchStateInfo = state;
+          scheduleAutoRerun('检测到工作区文件变化');
+        } else {
+          watchStateInfo = state;
+        }
+      } else {
+        watchStateInfo = state;
+      }
+      watchPollTimer = setTimeout(() => pollWorkspaceWatch(), 3000);
+    }
+
+    function scheduleAutoRerun(reason) {
+      if (!autoRerunEl || !autoRerunEl.checked) {
+        return;
+      }
+      pendingAutoRerunReason = reason || '配置已更新';
+      if (autoRerunDebounceTimer) {
+        clearTimeout(autoRerunDebounceTimer);
+      }
+      autoRerunDebounceTimer = setTimeout(async () => {
+        if (analysisInFlight || runButton.disabled || activePollTimer) {
+          return;
+        }
+        const reasonText = pendingAutoRerunReason || '配置已更新';
+        pendingAutoRerunReason = '';
+        setStatus(`自动重跑：${reasonText}`, 'loading');
+        await submitAnalysis(buildCurrentFormPayload(), { auto: true, reason: reasonText });
+      }, 500);
     }
 
     function renderInsightBanner(title, description, tone = '') {
@@ -2436,6 +2915,7 @@ std::string WebServer::BuildUiPage() {
         mode: task.mode,
         workspace_path: task.workspace_path,
         bazel_binary: task.bazel_binary,
+        target_scope: task.target_scope || '//...',
         include_tests: Boolean(task.include_tests),
         status: task.status,
         cache_hit: Boolean(task.cache_hit),
@@ -2455,6 +2935,7 @@ std::string WebServer::BuildUiPage() {
         `- 模式：${normalizeModeLabel(task.mode || 'cycle')}`,
         `- Workspace：${task.workspace_path || '未记录'}`,
         `- Bazel：${task.bazel_binary || 'bazel'}`,
+        `- 范围：${task.target_scope || '//...'}`,
         `- 包含测试：${task.include_tests ? '是' : '否'}`,
         `- 状态：${task.status}`,
         `- 缓存：${task.cache_hit ? '命中' : '未命中'}`,
@@ -2517,6 +2998,215 @@ std::string WebServer::BuildUiPage() {
             </div>
           </div>
         </div>`;
+    }
+
+    function normalizeIssueSeverity(value) {
+      const text = String(value || '').toLowerCase();
+      if (text.includes('high') || text.includes('danger') || text.includes('严重') || text.includes('高')) return 'high';
+      if (text.includes('medium') || text.includes('warning') || text.includes('中')) return 'medium';
+      return 'low';
+    }
+
+    function issueSeverityTone(severity) {
+      if (severity === 'high') return 'danger';
+      if (severity === 'medium') return 'warning';
+      return 'success';
+    }
+
+    function extractUnifiedIssues(payload) {
+      if (!payload || !payload.ok) {
+        return [];
+      }
+
+      const issues = [];
+      if (payload.mode === 'cycle') {
+        const report = payload.report.report || {};
+        const cycles = report.cycles || [];
+        cycles.forEach((cycle) => {
+          const removableCount = Array.isArray(cycle.removable_dependencies) ? cycle.removable_dependencies.length : 0;
+          const severity = Number(cycle.length || 0) <= 2 || String(cycle.type || '').toLowerCase().includes('direct')
+            ? 'high'
+            : removableCount > 0 ? 'medium' : 'low';
+          issues.push({
+            id: `cycle-${cycle.id}`,
+            type: 'cycle',
+            severity,
+            title: `循环 #${cycle.id} · ${cycle.type || 'UNKNOWN'}`,
+            summary: `路径长度 ${cycle.length || 0}，${removableCount ? `有 ${removableCount} 个可移除依赖建议` : '暂无直接移除建议'}`,
+            target: Array.isArray(cycle.path) ? cycle.path.join(' → ') : '',
+            actionLabel: '查看摘要'
+          });
+        });
+      } else if (payload.mode === 'unused') {
+        const report = payload.report.unused_dependencies_report || {};
+        const groups = report.grouped_dependencies || [];
+        groups.forEach((group) => {
+          (group.dependencies || []).forEach((dep, index) => {
+            issues.push({
+              id: `unused-${group.from_target}-${index}`,
+              type: 'unused',
+              severity: normalizeIssueSeverity(dep.confidence),
+              title: `${dep.from_target} → ${dep.to_target}`,
+              summary: dep.reason || '未提供原因',
+              target: group.from_target,
+              actionLabel: '查看摘要'
+            });
+          });
+        });
+      } else {
+        const report = payload.report.build_time_report || {};
+        const suggestions = report.suggestions || [];
+        const criticalPaths = report.critical_paths || [];
+        suggestions.forEach((item, index) => {
+          issues.push({
+            id: `build-suggestion-${index}`,
+            type: 'build-time',
+            severity: normalizeIssueSeverity(item.severity),
+            title: item.issue || '构建耗时优化建议',
+            summary: item.suggestion || '未提供建议说明',
+            target: Array.isArray(item.affected_targets) ? item.affected_targets.join(', ') : '',
+            actionLabel: '查看摘要'
+          });
+        });
+        if (!suggestions.length) {
+          criticalPaths.slice(0, 5).forEach((path, index) => {
+            issues.push({
+              id: `build-path-${index}`,
+              type: 'build-time',
+              severity: index === 0 ? 'high' : 'medium',
+              title: path.event_name || '关键路径节点',
+              summary: `规则类型：${path.rule_type || 'unknown'} · 累计耗时：${path.cumulative_duration_seconds || 0}s`,
+              target: Array.isArray(path.path) ? path.path.join(' → ') : '',
+              actionLabel: '查看摘要'
+            });
+          });
+        }
+      }
+
+      return issues;
+    }
+
+    function renderIssuesView(payload) {
+      if (!payload || !payload.ok) {
+        renderEmptyState('暂无问题清单', '先执行一次分析，再切到 Issues 视图。');
+        return;
+      }
+
+      const issues = extractUnifiedIssues(payload);
+      const filteredIssues = issues.filter((issue) => {
+        if (issueFilters.type && issue.type !== issueFilters.type) {
+          return false;
+        }
+        if (issueFilters.severity && issue.severity !== issueFilters.severity) {
+          return false;
+        }
+        if (issueFilters.q) {
+          const haystack = `${issue.title}\n${issue.summary}\n${issue.target}`.toLowerCase();
+          if (!haystack.includes(issueFilters.q.toLowerCase())) {
+            return false;
+          }
+        }
+        return true;
+      });
+
+      resultsEl.innerHTML = `
+        <div class="issues-toolbar">
+          <div class="issues-filters">
+            <input id="issue-search-input" type="text" placeholder="搜索标题、原因或目标" value="${escapeHtml(issueFilters.q)}">
+            <select id="issue-type-filter">
+              <option value="">全部类型</option>
+              <option value="cycle" ${issueFilters.type === 'cycle' ? 'selected' : ''}>循环依赖</option>
+              <option value="unused" ${issueFilters.type === 'unused' ? 'selected' : ''}>未使用依赖</option>
+              <option value="build-time" ${issueFilters.type === 'build-time' ? 'selected' : ''}>构建耗时</option>
+            </select>
+            <select id="issue-severity-filter">
+              <option value="">全部严重度</option>
+              <option value="high" ${issueFilters.severity === 'high' ? 'selected' : ''}>高</option>
+              <option value="medium" ${issueFilters.severity === 'medium' ? 'selected' : ''}>中</option>
+              <option value="low" ${issueFilters.severity === 'low' ? 'selected' : ''}>低</option>
+            </select>
+          </div>
+          <div class="issues-summary">共提取 ${issues.length} 条问题，当前筛选后剩余 ${filteredIssues.length} 条。</div>
+        </div>
+        ${filteredIssues.length ? `
+          <div class="issue-list">
+            ${filteredIssues.map((issue) => `
+              <article class="issue-row">
+                <div class="issue-head">
+                  <div>
+                    <strong>${escapeHtml(issue.title)}</strong>
+                    <div class="issue-meta">${escapeHtml(issue.summary)}</div>
+                  </div>
+                  <div class="tag-list" style="margin-top:0;">
+                    <span class="tag">${escapeHtml(issue.type)}</span>
+                    <span class="tag ${issueSeverityTone(issue.severity)}">${escapeHtml(issue.severity)}</span>
+                  </div>
+                </div>
+                ${issue.target ? `<div class="issue-meta">目标：${escapeHtml(issue.target)}</div>` : ''}
+                <div class="issue-actions">
+                  <button class="secondary-button issue-open-summary-button" type="button">${escapeHtml(issue.actionLabel || '查看摘要')}</button>
+                </div>
+              </article>
+            `).join('')}
+          </div>` : `
+          <div class="empty-state">
+            <div>
+              <h3>当前筛选下没有问题</h3>
+              <p>可以放宽类型、严重度或关键字筛选，查看完整问题清单。</p>
+            </div>
+          </div>`}
+      `;
+    }
+
+    function buildBuildTimePhaseRows(phase) {
+      const items = [
+        ['loading', Number(phase.loading_seconds || 0)],
+        ['analysis', Number(phase.analysis_seconds || 0)],
+        ['execution', Number(phase.execution_seconds || 0)],
+        ['vfs', Number(phase.vfs_seconds || 0)],
+        ['other', Number(phase.other_seconds || 0)]
+      ];
+      const maxValue = items.reduce((best, item) => Math.max(best, item[1]), 0);
+      const total = items.reduce((sum, item) => sum + item[1], 0);
+
+      return items.map(([name, value]) => {
+        const width = maxValue > 0 ? Math.max(6, (value / maxValue) * 100) : 0;
+        const share = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+        return `
+          <div class="phase-row">
+            <div class="phase-head">
+              <strong>${escapeHtml(name)}</strong>
+              <span>${escapeHtml(value.toFixed(2))}s · ${escapeHtml(share)}%</span>
+            </div>
+            <div class="phase-bar-track">
+              <div class="phase-bar-fill" style="width:${width}%;"></div>
+            </div>
+            <div class="phase-caption">相对最慢 phase 的占比</div>
+          </div>`;
+      }).join('');
+    }
+
+    function buildCriticalPathRows(paths) {
+      const items = Array.isArray(paths) ? paths.slice(0, 5) : [];
+      const maxValue = items.reduce((best, item) => Math.max(best, Number(item.cumulative_duration_seconds || 0)), 0);
+      if (!items.length) {
+        return '<p>没有关键路径数据。</p>';
+      }
+      return items.map((path, index) => {
+        const value = Number(path.cumulative_duration_seconds || 0);
+        const width = maxValue > 0 ? Math.max(8, (value / maxValue) * 100) : 0;
+        return `
+          <div class="phase-row">
+            <div class="phase-head">
+              <strong>#${index + 1} ${escapeHtml(path.event_name || '关键路径节点')}</strong>
+              <span>${escapeHtml(value.toFixed(2))}s</span>
+            </div>
+            <div class="phase-bar-track">
+              <div class="phase-bar-fill" style="width:${width}%;"></div>
+            </div>
+            <div class="phase-caption">规则类型：${escapeHtml(path.rule_type || 'unknown')}${Array.isArray(path.path) && path.path.length ? ` · 路径节点 ${escapeHtml(String(path.path.length))}` : ''}</div>
+          </div>`;
+      }).join('');
     }
 
     function renderEmptyState(title, description) {
@@ -2708,12 +3398,20 @@ std::string WebServer::BuildUiPage() {
       const criticalPaths = report.critical_paths || [];
       const suggestions = report.suggestions || [];
       const totalDuration = Number(summary.total_duration_seconds || 0);
+      const hottestPhase = [
+        ['loading', Number(phase.loading_seconds || 0)],
+        ['analysis', Number(phase.analysis_seconds || 0)],
+        ['execution', Number(phase.execution_seconds || 0)],
+        ['vfs', Number(phase.vfs_seconds || 0)],
+        ['other', Number(phase.other_seconds || 0)]
+      ].sort((left, right) => right[1] - left[1])[0];
       const metricHtml = `
         <div class="metric-grid">
           ${renderMetric('模式', '构建耗时')}
           ${renderMetric('总耗时(s)', summary.total_duration_seconds ?? 0)}
           ${renderMetric('Profile(s)', summary.generation_time_seconds ?? 0)}
           ${renderMetric('分析(s)', summary.analysis_time_seconds ?? 0)}
+          ${renderMetric('最慢阶段', hottestPhase ? hottestPhase[0] : 'n/a')}
           ${renderMetric('关键路径', criticalPaths.length)}
           ${renderMetric('优化建议', suggestions.length)}
         </div>`;
@@ -2730,33 +3428,15 @@ std::string WebServer::BuildUiPage() {
           <div class="stack">
             <div class="item">
               <h3>阶段统计</h3>
-              <div class="list-table">
-                ${[
-                  ['loading', phase.loading_seconds],
-                  ['analysis', phase.analysis_seconds],
-                  ['execution', phase.execution_seconds],
-                  ['vfs', phase.vfs_seconds],
-                  ['other', phase.other_seconds]
-                ].map(([name, value]) => `
-                  <div class="list-row">
-                    <div>
-                      <strong>${escapeHtml(name)}</strong>
-                      <span>阶段耗时</span>
-                    </div>
-                    <span class="tag">${escapeHtml(value ?? 0)}s</span>
-                  </div>
-                `).join('')}
+              <div class="phase-list">
+                ${buildBuildTimePhaseRows(phase)}
               </div>
             </div>
             <div class="item">
-              <h3>关键路径</h3>
-              ${criticalPaths.length ? criticalPaths.map((path) => `
-                <div class="item" style="margin-top:12px;">
-                  <h3>${escapeHtml(path.event_name)}</h3>
-                  <p>规则类型：${escapeHtml(path.rule_type || 'unknown')} · 累计耗时：${escapeHtml(path.cumulative_duration_seconds ?? 0)}s</p>
-                  ${(path.path || []).length ? `<div class="path-chip-list">${path.path.map((node) => `<span class="tag">${escapeHtml(node)}</span>`).join('')}</div>` : ''}
-                </div>
-              `).join('') : '<p>没有关键路径数据。</p>'}
+              <h3>关键路径 Top 5</h3>
+              <div class="phase-list">
+                ${buildCriticalPathRows(criticalPaths)}
+              </div>
             </div>
           </div>
         </div>`;
@@ -2832,6 +3512,9 @@ std::string WebServer::BuildUiPage() {
 
       const currentPerformance = currentPayload.performance || {};
       const previousPerformance = previousPayload.performance || {};
+      const manualBaseline = getSelectedBaselineTask(currentPayload);
+      const compareSourceText = manualBaseline ? '当前使用你手动指定的基线任务进行对比。' : '当前结果与最近一次同 workspace、同模式、同范围的成功任务做对比。';
+      let buildTimePhaseCompareCard = '';
       let compareInsightHtml = renderInsightBanner('与最近一次成功任务对比', '你可以先看核心指标变化，再结合当前分析耗时判断缓存、依赖准备和分析本身的变化。');
       if (currentPayload.mode === 'cycle') {
         const currentReport = currentPayload.report.report || {};
@@ -2855,6 +3538,25 @@ std::string WebServer::BuildUiPage() {
         const currentReport = currentPayload.report.build_time_report || {};
         const previousReport = previousPayload.report.build_time_report || {};
         const delta = Number((currentReport.summary || {}).total_duration_seconds || 0) - Number((previousReport.summary || {}).total_duration_seconds || 0);
+        const currentPhase = currentReport.phase_stats || {};
+        const previousPhase = previousReport.phase_stats || {};
+        buildTimePhaseCompareCard = `
+          <div class="card">
+            <div class="card-header">
+              <h3>Phase 对比</h3>
+              <p>快速判断回归主要落在哪个阶段。</p>
+            </div>
+            <div class="stack">
+              <div class="item">
+                <div class="metric-grid">
+                  ${buildTrendMetric('loading(s)', Number(currentPhase.loading_seconds || 0).toFixed(2), Number(previousPhase.loading_seconds || 0).toFixed(2), 's')}
+                  ${buildTrendMetric('analysis(s)', Number(currentPhase.analysis_seconds || 0).toFixed(2), Number(previousPhase.analysis_seconds || 0).toFixed(2), 's')}
+                  ${buildTrendMetric('execution(s)', Number(currentPhase.execution_seconds || 0).toFixed(2), Number(previousPhase.execution_seconds || 0).toFixed(2), 's')}
+                  ${buildTrendMetric('vfs(s)', Number(currentPhase.vfs_seconds || 0).toFixed(2), Number(previousPhase.vfs_seconds || 0).toFixed(2), 's')}
+                </div>
+              </div>
+            </div>
+          </div>`;
         compareInsightHtml = delta > 0
           ? renderInsightBanner('构建变慢了', `和基线相比，总耗时增加了 ${delta.toFixed(2)}s，建议优先检查 execution 与 critical path。`, 'danger')
           : delta < 0
@@ -2884,7 +3586,7 @@ std::string WebServer::BuildUiPage() {
             <div class="card">
               <div class="card-header">
                 <h3>对比说明</h3>
-                <p>当前结果与最近一次同 workspace、同模式的成功任务做对比，帮助确认变化方向。</p>
+                <p>${escapeHtml(compareSourceText)}</p>
               </div>
               <div class="stack">
                 <div class="item">
@@ -2905,6 +3607,7 @@ std::string WebServer::BuildUiPage() {
                 </div>
               </div>
             </div>
+            ${buildTimePhaseCompareCard}
           </div>
           <div class="summary-side">
             ${renderPerformanceCard(currentPayload)}
@@ -2967,6 +3670,7 @@ std::string WebServer::BuildUiPage() {
     async function refreshView() {
       setToolbarState(currentView);
       updateResultsMeta(latestPayload);
+      renderBaselineSelector();
       const payloadBaseKey = latestPayload && latestPayload.ok
         ? `${latestPayloadTaskId}|${latestPayload.mode}|${latestPayload.workspace_path}|${latestPayload.cache_hit ? 1 : 0}|${Number((latestPayload.performance || {}).total_ms || 0).toFixed(2)}`
         : 'empty';
@@ -2983,6 +3687,15 @@ std::string WebServer::BuildUiPage() {
           renderEmptyState('结果对比加载失败', error && error.message ? error.message : String(error));
           renderState.viewKey = `${currentView}|${payloadBaseKey}|error`;
         }
+        return;
+      }
+      if (currentView === 'issues') {
+        const issuesKey = `${currentView}|${payloadBaseKey}|${issueFilters.q}|${issueFilters.type}|${issueFilters.severity}`;
+        if (renderState.viewKey === issuesKey) {
+          return;
+        }
+        renderIssuesView(latestPayload);
+        renderState.viewKey = issuesKey;
         return;
       }
       if (currentView === 'html') {
@@ -3022,19 +3735,54 @@ std::string WebServer::BuildUiPage() {
     }
 
     modeButtons.forEach((button) => {
-      button.addEventListener('click', () => setMode(button.dataset.mode));
+      button.addEventListener('click', () => {
+        setMode(button.dataset.mode);
+        schedulePreflightRefresh();
+      });
     });
 
-    [workspaceInputEl, bazelInputEl, includeTestsEl, forceRefreshEl].forEach((element) => {
+    [workspaceInputEl, bazelInputEl, targetScopeEl, includeTestsEl, forceRefreshEl, autoRerunEl].forEach((element) => {
       element.addEventListener('change', () => {
         if (preferencesReady) {
           savePreferences();
         }
+        schedulePreflightRefresh();
+        if (element === autoRerunEl) {
+          if (autoRerunEl.checked) {
+            refreshWorkspaceWatchState().then((state) => {
+              watchStateInfo = state;
+              pollWorkspaceWatch();
+            });
+            scheduleAutoRerun('已开启自动监听并重跑');
+          } else {
+            stopWorkspaceWatch();
+            pendingAutoRerunReason = '';
+            setStatus('已关闭自动监听并重跑。', 'success');
+          }
+        } else {
+          scheduleAutoRerun('配置已变更');
+        }
       });
+    });
+    workspaceInputEl.addEventListener('input', () => {
+      schedulePreflightRefresh();
+      scheduleAutoRerun('workspace 已变更');
+    });
+    bazelInputEl.addEventListener('input', () => {
+      schedulePreflightRefresh();
+      scheduleAutoRerun('Bazel 路径已变更');
+    });
+    targetScopeEl.addEventListener('input', () => {
+      schedulePreflightRefresh();
+      scheduleAutoRerun('分析范围已变更');
     });
 
     toolbarButtons.summary.addEventListener('click', () => {
       currentView = 'summary';
+      refreshView();
+    });
+    toolbarButtons.issues.addEventListener('click', () => {
+      currentView = 'issues';
       refreshView();
     });
     toolbarButtons.compare.addEventListener('click', () => {
@@ -3072,29 +3820,102 @@ std::string WebServer::BuildUiPage() {
           return;
         }
         openTaskResult(latestCompletedTask.task_id);
+        return;
       }
+      if (button.classList.contains('issue-open-summary-button')) {
+        currentView = 'summary';
+        refreshView();
+      }
+    });
+
+    resultsEl?.addEventListener('input', (event) => {
+      const target = event.target;
+      if (!target) {
+        return;
+      }
+      if (target.id === 'issue-search-input') {
+        issueFilters.q = target.value.trim();
+        refreshView();
+      }
+    });
+
+    resultsEl?.addEventListener('change', (event) => {
+      const target = event.target;
+      if (!target) {
+        return;
+      }
+      if (target.id === 'issue-type-filter') {
+        issueFilters.type = target.value;
+        refreshView();
+        return;
+      }
+      if (target.id === 'issue-severity-filter') {
+        issueFilters.severity = target.value;
+        refreshView();
+      }
+    });
+
+    baselineSelectEl?.addEventListener('change', () => {
+      selectedBaselineTaskId = baselineSelectEl.value || '';
+      comparePayload = null;
+      savePreferences();
+      renderBaselineSelector();
+      if (currentView === 'compare') {
+        refreshView();
+      }
+      setStatus(selectedBaselineTaskId ? `已切换对比基线：${selectedBaselineTaskId}` : '已恢复自动选择基线。', 'success');
+    });
+
+    pinCurrentBaselineButtonEl?.addEventListener('click', () => {
+      if (!latestPayloadTaskId) {
+        setStatus('当前没有可固定的结果基线。', 'error');
+        return;
+      }
+      selectedBaselineTaskId = latestPayloadTaskId;
+      comparePayload = null;
+      savePreferences();
+      renderBaselineSelector();
+      setStatus(`已固定当前结果为基线：${latestPayloadTaskId}。后续分析将优先与它对比。`, 'success');
+    });
+
+    clearBaselineButtonEl?.addEventListener('click', () => {
+      selectedBaselineTaskId = '';
+      comparePayload = null;
+      savePreferences();
+      renderBaselineSelector();
+      if (currentView === 'compare') {
+        refreshView();
+      }
+      setStatus('已恢复自动选择最近成功任务作为基线。', 'success');
     });
 
     resetButton.addEventListener('click', () => {
       stopPolling();
+      stopWorkspaceWatch();
       workspaceInputEl.value = '';
       bazelInputEl.value = 'bazel';
+      targetScopeEl.value = '//...';
       includeTestsEl.checked = false;
       forceRefreshEl.checked = false;
+      autoRerunEl.checked = false;
       setMode('cycle');
       latestPayload = null;
       latestPayloadTaskId = '';
       comparePayload = null;
+      issueFilters = { q: '', type: '', severity: '' };
       invalidateViewRenderCache();
       currentView = 'summary';
       setStatus('表单已重置。', '');
       refreshView();
+      renderBaselineSelector();
       refreshCacheStatus();
       taskFilters = { q: '', mode: '', status: '', limit: 8, offset: 0 };
       refreshTaskHistory(true);
       savePreferences();
       renderPresetPanel();
       workspaceInputEl.focus();
+      preflightInfo = null;
+      renderPreflightPanel();
     });
 
     savePresetButtonEl.addEventListener('click', () => {
@@ -3313,6 +4134,14 @@ std::string WebServer::BuildUiPage() {
         refreshView();
         return;
       }
+      if (button.classList.contains('drawer-pin-baseline-button')) {
+        selectedBaselineTaskId = task.task_id;
+        comparePayload = null;
+        savePreferences();
+        renderBaselineSelector();
+        setStatus(`已将任务 ${task.task_id} 设为手动基线。`, 'success');
+        return;
+      }
       if (button.classList.contains('drawer-copy-button')) {
         try {
           const markdown = buildTaskSnapshotMarkdown(task, resultPayload, baselineTask);
@@ -3353,6 +4182,7 @@ std::string WebServer::BuildUiPage() {
 
         if (data.status === 'completed') {
           stopPolling();
+          analysisInFlight = false;
           if (data.result_ready) {
             const resultResponse = await fetch(`/api/tasks/${encodeURIComponent(taskId)}?include_result=1`);
             const resultData = await resultResponse.json();
@@ -3376,6 +4206,12 @@ std::string WebServer::BuildUiPage() {
           refreshTaskHistory(true);
           runButton.disabled = false;
           runButton.textContent = '运行分析';
+          if (pendingAutoRerunReason && autoRerunEl.checked) {
+            const reasonText = pendingAutoRerunReason;
+            pendingAutoRerunReason = '';
+            setStatus(`自动重跑：${reasonText}`, 'loading');
+            await submitAnalysis(buildCurrentFormPayload(), { auto: true, reason: reasonText });
+          }
           return;
         }
 
@@ -3387,6 +4223,7 @@ std::string WebServer::BuildUiPage() {
         activePollTimer = setTimeout(() => pollTask(taskId), nextPollDelay());
       } catch (error) {
         stopPolling();
+        analysisInFlight = false;
         const message = error && error.message ? error.message : String(error);
         setStatus(message, 'error');
         latestPayload = { ok: false, error: message };
@@ -3399,7 +4236,12 @@ std::string WebServer::BuildUiPage() {
       }
     }
 
-    async function submitAnalysis(payload) {
+    async function submitAnalysis(payload, options = {}) {
+      const preflight = await refreshPreflight(payload);
+      if (!preflight || !preflight.runnable) {
+        setStatus((preflight && preflight.summary) ? preflight.summary : '预检未通过，请先修复错误项。', 'error');
+        return;
+      }
       const normalizedBazelBinary = String(payload.bazel_binary || '').trim();
       const usingImplicitBazelCommand =
         !normalizedBazelBinary ||
@@ -3412,9 +4254,10 @@ std::string WebServer::BuildUiPage() {
         return;
       }
       stopPolling();
+      analysisInFlight = true;
       runButton.disabled = true;
-      runButton.textContent = '分析中…';
-      setStatus('分析中，请稍候…', 'loading');
+      runButton.textContent = options.auto ? '自动分析中…' : '分析中…';
+      setStatus(options.auto ? `自动分析中：${options.reason || '配置已更新'}` : '分析中，请稍候…', 'loading');
       savePreferences();
 
       try {
@@ -3454,6 +4297,7 @@ std::string WebServer::BuildUiPage() {
         setStatus(`分析完成：${normalizeModeLabel(data.mode)} · ${data.workspace_path}${data.cache_hit ? ' · 已命中缓存' : ''}`, 'success');
         refreshView();
         refreshTaskHistory(true);
+        analysisInFlight = false;
       } catch (error) {
         const rawMessage = error && error.message ? error.message : String(error);
         const message = rawMessage.includes('Bazel binary is not executable or not found')
@@ -3465,6 +4309,7 @@ std::string WebServer::BuildUiPage() {
         comparePayload = null;
         invalidateViewRenderCache();
         refreshView();
+        analysisInFlight = false;
       } finally {
         if (!activePollTimer) {
           runButton.disabled = false;
@@ -3491,11 +4336,19 @@ std::string WebServer::BuildUiPage() {
     preferencesReady = true;
     renderRecentWorkspaces();
     renderBazelEnvironmentHint();
+    renderPreflightPanel();
     renderPresetPanel();
     refreshView();
     refreshEnvironmentInfo();
+    refreshPreflight();
     refreshCacheStatus();
     refreshTaskHistory(true);
+    if (autoRerunEl.checked) {
+      refreshWorkspaceWatchState().then((state) => {
+        watchStateInfo = state;
+        pollWorkspaceWatch();
+      });
+    }
   </script>
 </body>
 </html>)HTML");

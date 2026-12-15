@@ -15,7 +15,7 @@ struct BazelTarget {
     bool empty() const { return name.empty(); }
 };
 
-enum class ExcuteFuction {
+enum class ExecuteFunction {
     UNUSED_DEPENDENCY_CHECK,        // 未使用依赖检查
     CYCLIC_DEPENDENCY_DETECTION,    // 循环依赖检测
     BUILD_TIME_ANALYZE,             // 构建时间分析
@@ -26,7 +26,10 @@ enum class OutputFormat {
     CONSOLE,    // 控制台输出
     MARKDOWN,   // Markdown格式
     JSON,       // JSON格式
-    HTML        // HTML格式
+    HTML,       // HTML格式
+    DOT,        // DOT (Graphviz) 格式
+    CSV,        // CSV 格式
+    SARIF       // SARIF (Static Analysis Results Interchange Format) v2.1.0
 };
 
 

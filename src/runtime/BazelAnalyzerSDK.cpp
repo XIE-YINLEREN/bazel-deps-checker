@@ -37,7 +37,7 @@ std::unordered_map<std::string, CachedDependencyContext>& GetDependencyContextCa
 }
 
 std::string BuildDependencyContextKey(const CommandLineArgs& args) {
-    return args.workspace_path + '\n' + args.bazel_binary;
+    return args.workspace_path + '\n' + args.bazel_binary + '\n' + args.target_scope;
 }
 
 std::string BuildWorkspaceFingerprint(const std::string& workspace_path) {
@@ -166,7 +166,7 @@ public:
         if (!build_time_analyzer_) {
             build_time_analyzer_ = std::make_unique<bazel_analyzer::BuildTimeAnalyzer>(
                 args.workspace_path, args.bazel_binary);
-            build_time_analyzer_->SetBuildTargets({"//..."});
+            build_time_analyzer_->SetBuildTargets({args.target_scope});
         }
 
         const bazel_analyzer::AnalysisResult result = build_time_analyzer_->RunFullAnalysis();
@@ -185,7 +185,7 @@ public:
         if (!build_time_analyzer_) {
             build_time_analyzer_ = std::make_unique<bazel_analyzer::BuildTimeAnalyzer>(
                 args.workspace_path, args.bazel_binary);
-            build_time_analyzer_->SetBuildTargets({"//..."});
+            build_time_analyzer_->SetBuildTargets({args.target_scope});
         }
 
         const auto analysis_start = std::chrono::steady_clock::now();
@@ -209,7 +209,7 @@ public:
         if (!build_time_analyzer_) {
             build_time_analyzer_ = std::make_unique<bazel_analyzer::BuildTimeAnalyzer>(
                 args.workspace_path, args.bazel_binary);
-            build_time_analyzer_->SetBuildTargets({"//..."});
+            build_time_analyzer_->SetBuildTargets({args.target_scope});
         }
 
         const auto analysis_start = std::chrono::steady_clock::now();
@@ -258,6 +258,20 @@ private:
         return std::chrono::duration<double, std::milli>(duration).count();
     }
 
+    void CaptureSourceAnalyzerStats() {
+        if (!cycle_detector_) {
+            return;
+        }
+        const auto stats = cycle_detector_->GetSourceAnalyzerStats();
+        last_performance_.source_parse_ms = stats.parse_file_ms;
+        last_performance_.source_target_analysis_ms = stats.analyze_target_ms;
+        last_performance_.source_dependency_check_ms = stats.dependency_check_ms;
+        last_performance_.source_removable_scan_ms = stats.removable_scan_ms;
+        last_performance_.source_parsed_file_count = stats.parsed_file_count;
+        last_performance_.source_analyzed_target_count = stats.analyzed_target_count;
+        last_performance_.source_dependency_check_count = stats.dependency_check_count;
+    }
+
     void ResetPerformance() {
         last_performance_ = BazelAnalyzerSDK::PerformanceInfo{};
     }
@@ -296,7 +310,8 @@ private:
         }
 
         if (!dependency_context_) {
-            parser_ = std::make_unique<AdvancedBazelQueryParser>(args.workspace_path, args.bazel_binary);
+            parser_ = std::make_unique<AdvancedBazelQueryParser>(
+                args.workspace_path, args.bazel_binary, args.target_scope);
             auto context = std::make_shared<DependencyAnalysisContext>();
             context->targets = parser_->ParseWorkspace();
             context->dependency_graph = std::make_shared<DependencyGraph>(context->targets);
@@ -343,13 +358,13 @@ size_t BazelAnalyzerSDK::GetDependencyContextCacheSize() {
 
 void BazelAnalyzerSDK::executeCommand() {
     switch (args_.execute_function) {
-        case ExcuteFuction::UNUSED_DEPENDENCY_CHECK:
+        case ExecuteFunction::UNUSED_DEPENDENCY_CHECK:
             impl_->analyzeUnusedDependencies(args_);
             break;
-        case ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION:
+        case ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION:
             impl_->analyzeCycles(args_);
             break;
-        case ExcuteFuction::BUILD_TIME_ANALYZE:
+        case ExecuteFunction::BUILD_TIME_ANALYZE:
             impl_->analyzeBuildTime(args_);
             break;
     }
@@ -357,11 +372,11 @@ void BazelAnalyzerSDK::executeCommand() {
 
 std::string BazelAnalyzerSDK::renderReport(OutputFormat format) {
     switch (args_.execute_function) {
-        case ExcuteFuction::UNUSED_DEPENDENCY_CHECK:
+        case ExecuteFunction::UNUSED_DEPENDENCY_CHECK:
             return impl_->renderUnusedDependencies(args_, format);
-        case ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION:
+        case ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION:
             return impl_->renderCycles(args_, format);
-        case ExcuteFuction::BUILD_TIME_ANALYZE:
+        case ExecuteFunction::BUILD_TIME_ANALYZE:
             return impl_->renderBuildTime(args_, format);
     }
 
@@ -370,11 +385,11 @@ std::string BazelAnalyzerSDK::renderReport(OutputFormat format) {
 
 std::pair<std::string, std::string> BazelAnalyzerSDK::renderJsonAndHtmlReports() {
     switch (args_.execute_function) {
-        case ExcuteFuction::UNUSED_DEPENDENCY_CHECK:
+        case ExecuteFunction::UNUSED_DEPENDENCY_CHECK:
             return impl_->renderUnusedDependenciesJsonAndHtml(args_);
-        case ExcuteFuction::CYCLIC_DEPENDENCY_DETECTION:
+        case ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION:
             return impl_->renderCyclesJsonAndHtml(args_);
-        case ExcuteFuction::BUILD_TIME_ANALYZE:
+        case ExecuteFunction::BUILD_TIME_ANALYZE:
             return impl_->renderBuildTimeJsonAndHtml(args_);
     }
 

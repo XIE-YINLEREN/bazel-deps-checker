@@ -1,4 +1,5 @@
 #include "AdvancedBazelQueryParser.h"
+#include "common/ShellQuote.h"
 #include "common/WorkspaceFingerprint.h"
 #include "pipe.h"
 #include <algorithm>
@@ -80,7 +81,6 @@ AdvancedBazelQueryParser::AdvancedBazelQueryParser(
       include_tests_(include_tests),
       exclude_patterns_(exclude_patterns),
       retry_count_(retry_count) {
-    original_dir = fs::current_path().string();
     query_etr_command = " --keep_going --incompatible_disallow_empty_glob=false ";
 }
 
@@ -163,8 +163,6 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
     }
 
     try {
-        ChangeToWorkspaceDirectory();
-
         if (!ValidateBazelEnvironment()) {
             parse_stats_.parse_errors++;
             throw std::runtime_error("Bazel environment validation failed");
@@ -189,8 +187,6 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
         }
     }
 
-    RestoreOriginalDirectory();
-
     FilterTargets(targets);
     parse_stats_.targets_parsed = targets.size();
 
@@ -211,18 +207,6 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
     return *GetParsedWorkspaceCache()[cache_key].targets;
 }
 
-void AdvancedBazelQueryParser::ChangeToWorkspaceDirectory() {
-    if (!workspace_path.empty() && fs::exists(workspace_path)) {
-        fs::current_path(workspace_path);
-        LOG_INFO("Changed to workspace directory: " + workspace_path);
-    }
-}
-
-void AdvancedBazelQueryParser::RestoreOriginalDirectory() {
-    fs::current_path(original_dir);
-    LOG_INFO("Restored original directory: " + original_dir);
-}
-
 bool AdvancedBazelQueryParser::ValidateBazelEnvironment() {
     try {
         std::string version_output = ExecuteBazelCommand("--version");
@@ -241,11 +225,13 @@ bool AdvancedBazelQueryParser::ValidateBazelEnvironment() {
 std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWithComprehensiveQuery() {
     std::unordered_map<std::string, BazelTarget> targets;
 
-    std::string query;
-    query.reserve(128);
-    query += "query 'kind(\"cc_.* rule\", ";
-    query += target_scope;
-    query += ")' --output=label_kind";
+    std::string query_expr = "kind(\"cc_.* rule\", ";
+    query_expr.reserve(128);
+    query_expr += target_scope;
+    query_expr += ")";
+    std::string query = "query ";
+    query += ShellQuote(query_expr);
+    query += " --output=label_kind";
     query += query_etr_command;
 
     std::string output = ExecuteBazelCommand(query);
@@ -314,17 +300,20 @@ void AdvancedBazelQueryParser::QueryTargetDetails(BazelTarget& target) {
         std::string target_label = target.full_label.empty() ?
             target.path + target.name : target.full_label;
         try {
-            std::string unified_query;
+            std::string query_expr = "kind(\".* rule\", ";
+            query_expr.reserve(256);
+            query_expr += target_label;
+            query_expr += ") union kind(\".* rule\", deps(";
+            query_expr += target_label;
+            query_expr += ", 1)) union labels(srcs, ";
+            query_expr += target_label;
+            query_expr += ") union labels(hdrs, ";
+            query_expr += target_label;
+            query_expr += ")";
+            std::string unified_query = "query ";
             unified_query.reserve(256);
-            unified_query += "query 'kind(\".* rule\", ";
-            unified_query += target_label;
-            unified_query += ") union kind(\".* rule\", deps(";
-            unified_query += target_label;
-            unified_query += ", 1)) union labels(srcs, ";
-            unified_query += target_label;
-            unified_query += ") union labels(hdrs, ";
-            unified_query += target_label;
-            unified_query += ")' --output=label_kind";
+            unified_query += ShellQuote(query_expr);
+            unified_query += " --output=label_kind";
             unified_query += query_etr_command;
 
             std::string unified_output = ExecuteBazelCommand(unified_query);
@@ -397,11 +386,13 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWith
 
     try {
         // 获取所有C++相关的目标，而不是所有目标，提高效率
-        std::string query_cmd;
-        query_cmd.reserve(128);
-        query_cmd += "query 'kind(\"cc_.* rule\", ";
-        query_cmd += target_scope;
-        query_cmd += ")' --output=label";
+        std::string query_expr = "kind(\"cc_.* rule\", ";
+        query_expr.reserve(128);
+        query_expr += target_scope;
+        query_expr += ")";
+        std::string query_cmd = "query ";
+        query_cmd += ShellQuote(query_expr);
+        query_cmd += " --output=label";
         query_cmd += query_etr_command;
 
         std::string targets_output = ExecuteBazelCommand(query_cmd);
@@ -464,11 +455,13 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWith
 
     try {
         // 获取所有C++相关的目标
-        std::string query_cmd;
-        query_cmd.reserve(128);
-        query_cmd += "query 'kind(\"cc_.* rule\", ";
-        query_cmd += target_scope;
-        query_cmd += ")' --output=label";
+        std::string query_expr = "kind(\"cc_.* rule\", ";
+        query_expr.reserve(128);
+        query_expr += target_scope;
+        query_expr += ")";
+        std::string query_cmd = "query ";
+        query_cmd += ShellQuote(query_expr);
+        query_cmd += " --output=label";
         query_cmd += query_etr_command;
 
         std::string targets_output = ExecuteBazelCommand(query_cmd);
@@ -581,9 +574,9 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseAllT
 
     std::string query_cmd;
     query_cmd.reserve(128);
-    query_cmd += "query '";
-    query_cmd += target_scope;
-    query_cmd += "' --output=label";
+    query_cmd += "query ";
+    query_cmd += ShellQuote(target_scope);
+    query_cmd += " --output=label";
     query_cmd += query_etr_command;
 
     std::string targets_output = ExecuteBazelCommand(query_cmd);
@@ -639,9 +632,9 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseAllT
 
     std::string query_cmd;
     query_cmd.reserve(128);
-    query_cmd += "query '";
-    query_cmd += target_scope;
-    query_cmd += "' --output=label";
+    query_cmd += "query ";
+    query_cmd += ShellQuote(target_scope);
+    query_cmd += " --output=label";
     query_cmd += query_etr_command;
 
     std::string targets_output = ExecuteBazelCommand(query_cmd);
@@ -668,8 +661,15 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseAllT
 
 std::string AdvancedBazelQueryParser::ExecuteBazelCommand(const std::string& command) {
     std::string full_command;
-    full_command.reserve(bazel_binary.size() + command.size() + 2);
-    full_command += bazel_binary;
+    if (!workspace_path.empty()) {
+        full_command.reserve(workspace_path.size() + bazel_binary.size() + command.size() + 16);
+        full_command += "cd ";
+        full_command += ShellQuote(workspace_path);
+        full_command += " && ";
+    } else {
+        full_command.reserve(bazel_binary.size() + command.size() + 2);
+    }
+    full_command += ShellQuote(bazel_binary);
     full_command += ' ';
     full_command += command;
     LOG_DEBUG("Executing Bazel command: " + full_command);

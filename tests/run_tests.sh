@@ -16,6 +16,7 @@ SRCS=(
     "$ROOT_DIR/tests/web_ui_page_test.cpp"
     "$ROOT_DIR/tests/parser_test.cpp"
     "$ROOT_DIR/tests/workspace_fingerprint_test.cpp"
+    "$ROOT_DIR/tests/shell_quote_test.cpp"
 )
 
 LIB_SRCS=(

@@ -1354,9 +1354,6 @@ void WebServer::SendResponse(int client_fd, const HttpResponse& response) const 
     os << "HTTP/1.1 " << response.status_code << " " << BuildStatusText(response.status_code) << "\r\n";
     os << "Content-Type: " << response.content_type << "\r\n";
     os << "Content-Length: " << response.body.size() << "\r\n";
-    os << "Access-Control-Allow-Origin: *\r\n";
-    os << "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n";
-    os << "Access-Control-Allow-Headers: Content-Type\r\n";
     os << "Connection: close\r\n\r\n";
     os << response.body;
 

@@ -1,4 +1,5 @@
 #include "BuildTimeAnalyzer.h"
+#include "common/ShellQuote.h"
 #include "pipe.h"
 #include "log/logger.h"
 #include <nlohmann/json.hpp>
@@ -291,9 +292,10 @@ private:
         try {
             std::string test_command;
             if (workspace_path_ != "." && !workspace_path_.empty()) {
-                test_command = "cd \"" + workspace_path_ + "\" && " + bazel_binary_ + " version";
+                test_command = "cd " + ShellQuote(workspace_path_) + " && " +
+                               ShellQuote(bazel_binary_) + " version";
             } else {
-                test_command = bazel_binary_ + " version";
+                test_command = ShellQuote(bazel_binary_) + " version";
             }
 
             auto [output, exit_code] = PipeCommandExecutor::executeWithStatus(
@@ -332,7 +334,7 @@ private:
         std::string full_command;
 
         if (workspace_path_ != "." && !workspace_path_.empty()) {
-            full_command = "cd \"" + workspace_path_ + "\" && " + command;
+            full_command = "cd " + ShellQuote(workspace_path_) + " && " + command;
         } else {
             full_command = command;
         }
@@ -345,11 +347,11 @@ private:
                                      const std::string& additional_args = "") const {
         std::stringstream cmd;
 
-        cmd << bazel_binary_ << " build";
+        cmd << ShellQuote(bazel_binary_) << " build";
 
         const auto& actual_targets = targets.empty() ? build_targets_ : targets;
         for (const auto& target : actual_targets) {
-            cmd << " " << target;
+            cmd << " " << ShellQuote(target);
         }
 
         std::string profile_options = profile_options_;
@@ -361,7 +363,7 @@ private:
                     size_t end = profile_options.find(' ', pos);
                     if (end == std::string::npos) end = profile_options.length();
                     profile_options = profile_options.substr(0, pos) +
-                                     "--profile=" + absolute_profile_path +
+                                     "--profile=" + ShellQuote(absolute_profile_path) +
                                      profile_options.substr(end);
                 }
             }

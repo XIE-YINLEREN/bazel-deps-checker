@@ -1,12 +1,19 @@
 #include "CommandLine.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -24,8 +31,37 @@ bool IsBazelWorkspace(const fs::path& workspace_path) {
 }
 
 bool CommandExists(const std::string& cmd) {
-    std::string which_cmd = "which " + cmd + " >/dev/null 2>&1";
-    return std::system(which_cmd.c_str()) == 0;
+    if (cmd.empty()) {
+        return false;
+    }
+
+    const char* path_env = std::getenv("PATH");
+    if (path_env == nullptr) {
+        return false;
+    }
+
+    std::stringstream path_stream(path_env);
+    std::string directory;
+    while (std::getline(path_stream, directory, ':')) {
+        if (directory.empty()) {
+            continue;
+        }
+        const fs::path candidate = fs::path(directory) / cmd;
+        std::error_code ec;
+        if (!fs::exists(candidate, ec) || fs::is_directory(candidate, ec)) {
+            continue;
+        }
+#ifdef _WIN32
+        if (::_access(candidate.string().c_str(), 0) == 0) {
+            return true;
+        }
+#else
+        if (::access(candidate.c_str(), X_OK) == 0) {
+            return true;
+        }
+#endif
+    }
+    return false;
 }
 
 bool IsValidTargetScope(const std::string& scope) {
@@ -39,12 +75,31 @@ bool IsValidTargetScope(const std::string& scope) {
     //   //path:target    (specific target)
     //   //path:all       (all targets in path)
     std::string rest = scope.substr(2);
+    for (char ch : rest) {
+        const unsigned char uc = static_cast<unsigned char>(ch);
+        if (std::isalnum(uc)) {
+            continue;
+        }
+        switch (ch) {
+            case '_':
+            case '.':
+            case '/':
+            case ':':
+            case '@':
+            case '-':
+            case '+':
+            case '*':
+                continue;
+            default:
+                return false;
+        }
+    }
     if (rest == "...") return true;
     // Must contain either /... or :target
     if (rest.find("/...") != std::string::npos) return true;
     if (rest.find(':') != std::string::npos) return true;
     // Plain package path like //foo/bar is also acceptable
-    if (!rest.empty() && rest.find_first_of(" \t") == std::string::npos) return true;
+    if (!rest.empty()) return true;
     return false;
 }
 

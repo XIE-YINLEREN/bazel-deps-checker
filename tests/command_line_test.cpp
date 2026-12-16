@@ -722,6 +722,16 @@ TEST(Validate, CycleRejectsCsvFormat) {
     RemoveTempWorkspace(ws);
 }
 
+TEST(Validate, RejectsShellMetacharactersInTargetScope) {
+    std::string ws = CreateTempWorkspace();
+    CommandLineArgs args;
+    args.workspace_path = ws;
+    args.bazel_binary = "/usr/bin/true";
+    args.target_scope = "//foo/...'; rm -rf /";
+    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    RemoveTempWorkspace(ws);
+}
+
 // ===========================================================================
 // Test Suite: PrintHelp
 // ===========================================================================

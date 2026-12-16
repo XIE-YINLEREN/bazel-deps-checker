@@ -52,7 +52,6 @@ public:
     std::string workspace_path;
     std::string bazel_binary;
     std::string target_scope;
-    std::string original_dir;
     std::string query_etr_command;
     bool include_tests_;
     std::vector<std::string> exclude_patterns_;
@@ -103,10 +102,6 @@ public:
 
     // 提取依赖列表
     [[nodiscard]] std::vector<std::string> ExtractDependencies(const std::string& target_label, const std::string& deps_output);
-    
-    // 目录管理
-    void ChangeToWorkspaceDirectory();
-    void RestoreOriginalDirectory();
     
     // 环境验证
     [[nodiscard]] bool ValidateBazelEnvironment();

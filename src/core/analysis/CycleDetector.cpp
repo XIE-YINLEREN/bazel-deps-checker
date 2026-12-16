@@ -54,8 +54,8 @@ std::vector<CycleAnalysis> CycleDetector::AnalyzeCycles() {
         }
         cached_cycles_ = analyses;
         cycles_cached_ = true;
+        return cached_cycles_;
     }
-    return cached_cycles_;
 }
 
 std::vector<RemovableDependency> CycleDetector::AnalyzeUnusedDependencies() {
@@ -79,8 +79,8 @@ std::vector<RemovableDependency> CycleDetector::AnalyzeUnusedDependencies() {
         }
         cached_unused_dependencies_ = std::move(result);
         unused_cached_ = true;
+        return cached_unused_dependencies_;
     }
-    return cached_unused_dependencies_;
 }
 
 void CycleDetector::ResetSourceAnalyzerStats() const {
@@ -272,10 +272,12 @@ void CycleDetector::AnalyzeRemovableDependencies(CycleAnalysis& analysis) const 
 
 std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtCodeLevel(
     const std::string& from, const std::string& to) const {
-    // Shared lock for cache lookup -- these caches are populated under exclusive lock
-    // during AnalyzeCycles / AnalyzeUnusedDependencies
-    if (const auto* cached = FindCachedDependencyResults(code_level_cache_, from, to)) {
-        return *cached;
+    // Shared lock for cache lookup; never call SourceAnalyzer while holding it.
+    {
+        std::shared_lock<std::shared_mutex> shared_lock(cache_mutex_);
+        if (const auto* cached = FindCachedDependencyResults(code_level_cache_, from, to)) {
+            return *cached;
+        }
     }
 
     std::vector<RemovableDependency> results;
@@ -287,46 +289,65 @@ std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtCodeLevel(
     try {
         // Only do a single from-level analysis and cache results by to_target.
         auto removable_deps = source_analyzer_->GetRemovableDependencies(from);
-        auto& from_cache = code_level_cache_[from];
-        from_cache.reserve(removable_deps.size() + 1);
-        for (const auto& dep : removable_deps) {
-            from_cache[dep.to_target].push_back(dep);
-        }
-        auto to_cache_it = from_cache.find(to);
-        if (to_cache_it != from_cache.end()) {
-            return to_cache_it->second;
-        }
-        from_cache.emplace(to, std::vector<RemovableDependency>{});
 
+        std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
+        if (code_level_cache_.find(from) == code_level_cache_.end()) {
+            auto& from_cache = code_level_cache_[from];
+            from_cache.reserve(removable_deps.size() + 1);
+            for (const auto& dep : removable_deps) {
+                from_cache[dep.to_target].push_back(dep);
+            }
+        }
+        if (const auto* cached = FindCachedDependencyResults(code_level_cache_, from, to)) {
+            return *cached;
+        }
+        code_level_cache_[from].emplace(to, std::vector<RemovableDependency>{});
+        return std::vector<RemovableDependency>{};
     } catch (const std::exception& e) {
         LOG_WARN("Code-level analysis failed (" + from + " -> " + to + "): " + e.what());
     }
 
+    std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
+    if (const auto* cached = FindCachedDependencyResults(code_level_cache_, from, to)) {
+        return *cached;
+    }
     return StoreDependencyResults(code_level_cache_, from, to, std::move(results));
 }
 
 std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtTargetLevel(
     const std::string& from, const std::string& to) const {
-    if (const auto* cached = FindCachedDependencyResults(target_level_cache_, from, to)) {
-        return *cached;
+    {
+        std::shared_lock<std::shared_mutex> shared_lock(cache_mutex_);
+        if (const auto* cached = FindCachedDependencyResults(target_level_cache_, from, to)) {
+            return *cached;
+        }
     }
 
     std::vector<RemovableDependency> results;
-    
+    // Compute lock-free, then cache under an exclusive lock.  Must not hold
+    // cache_mutex_ while calling IsCriticalDependency (it locks internally).
+    const auto store_results = [&]() -> std::vector<RemovableDependency> {
+        std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
+        if (const auto* cached = FindCachedDependencyResults(target_level_cache_, from, to)) {
+            return *cached;
+        }
+        return StoreDependencyResults(target_level_cache_, from, to, std::move(results));
+    };
+
     // 检查目标是否存在
     auto from_it = targets_.find(from);
     auto to_it = targets_.find(to);
     if (from_it == targets_.end() || to_it == targets_.end()) {
-        return StoreDependencyResults(target_level_cache_, from, to, std::move(results));
+        return store_results();
     }
-    
+
     const auto& from_target = from_it->second;
     const auto& to_target = to_it->second;
-    
+
     // 检查依赖是否真的在deps列表中
     bool dep_exists = graph_.HasDirectEdge(from, to);
     if (!dep_exists) {
-        return StoreDependencyResults(target_level_cache_, from, to, std::move(results));
+        return store_results();
     }
     
     // 规则类型分析
@@ -378,7 +399,7 @@ std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtTargetLevel(
         }
     }
     
-    return StoreDependencyResults(target_level_cache_, from, to, std::move(results));
+    return store_results();
 }
 
 ConfidenceLevel CycleDetector::CalculateConfidence(const RemovableDependency& dep) const {
@@ -424,28 +445,35 @@ size_t CycleDetector::CountReachableCycleNodes(
 }
 
 bool CycleDetector::IsCriticalDependency(const std::string& from, const std::string& to) const {
-    if (const auto* cached = FindCachedBoolResult(critical_dependency_cache_, from, to)) {
-        return *cached;
+    {
+        std::shared_lock<std::shared_mutex> shared_lock(cache_mutex_);
+        if (const auto* cached = FindCachedBoolResult(critical_dependency_cache_, from, to)) {
+            return *cached;
+        }
     }
 
     // 获取from的所有依赖（除了to）
     const auto& deps = graph_.GetDirectDependencies(from);
-    if (deps.empty()) {
-        return StoreBoolResult(critical_dependency_cache_, from, to, true);
-    }
-
-    // 如果to只能通过直接依赖到达，那么这个依赖可能是关键的
-    bool has_alternative_path = false;
-    for (const auto& dep : deps) {
-        if (dep != to) {
-            if (graph_.HasTransitiveDependency(dep, to)) {
-                has_alternative_path = true;
-                break;
+    bool is_critical = true;
+    if (!deps.empty()) {
+        // 如果to只能通过直接依赖到达，那么这个依赖可能是关键的
+        bool has_alternative_path = false;
+        for (const auto& dep : deps) {
+            if (dep != to) {
+                if (graph_.HasTransitiveDependency(dep, to)) {
+                    has_alternative_path = true;
+                    break;
+                }
             }
         }
+        is_critical = !has_alternative_path;
     }
 
-    return StoreBoolResult(critical_dependency_cache_, from, to, !has_alternative_path);
+    std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
+    if (const auto* cached = FindCachedBoolResult(critical_dependency_cache_, from, to)) {
+        return *cached;
+    }
+    return StoreBoolResult(critical_dependency_cache_, from, to, is_critical);
 }
 
 CycleType CycleDetector::DetermineBaseCycleType(const std::vector<std::string>& cycle) const {
@@ -643,9 +671,7 @@ CycleStatistics CycleDetector::GetCycleStatistics() const {
     CycleStatistics stats;
 
     // Ensure cycles are analyzed (uses the thread-safe AnalyzeCycles())
-    if (!cycles_cached_) {
-        const_cast<CycleDetector*>(this)->AnalyzeCycles();
-    }
+    const_cast<CycleDetector*>(this)->AnalyzeCycles();
 
     // Read cached results under shared lock
     std::vector<CycleAnalysis> cycles_copy;
@@ -733,9 +759,7 @@ CycleAnalysis CycleDetector::ClassifyCycleCached(const std::vector<std::string>&
     }
 
     // Computation outside the lock -- ClassifyCycle may call AnalyzeRemovableDependencies
-    // which accesses the edge caches. Those are also protected by cache_mutex_, but
-    // they are populated lazily and are safe to access if we accept potential
-    // redundant computation (results are deterministic).
+    // which lazily populates the edge caches under their own cache_mutex_ locks.
     CycleAnalysis result = ClassifyCycle(cycle);
 
     {
@@ -814,11 +838,12 @@ std::vector<BuildFileEdit> CycleDetector::GenerateBuildFileEdits(const CycleAnal
 // ---------------------------------------------------------------------------
 
 bool CycleDetector::IsOnCriticalBuildPath(const std::string& target) const {
+    std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
     if (!critical_path_computed_) {
         // Compute the set of targets on the critical build path.
         // These are targets with the deepest dependency chains (highest fan-in),
         // meaning they are transitively depended upon by the most other targets.
-        const_cast<CycleDetector*>(this)->critical_path_targets_.clear();
+        critical_path_targets_.clear();
 
         // Targets depended upon by many others are on the critical path.
         for (const auto& [name, t] : targets_) {
@@ -830,11 +855,11 @@ bool CycleDetector::IsOnCriticalBuildPath(const std::string& target) const {
             if (depth == 0) {
                 const auto& reverse_deps = graph_.GetReverseDependencies(name);
                 if (reverse_deps.size() >= 3) {
-                    const_cast<CycleDetector*>(this)->critical_path_targets_.insert(name);
+                    critical_path_targets_.insert(name);
                 }
             }
         }
-        const_cast<CycleDetector*>(this)->critical_path_computed_ = true;
+        critical_path_computed_ = true;
     }
     return critical_path_targets_.count(target) > 0;
 }
@@ -1105,14 +1130,19 @@ CycleDiff CycleDetector::CompareWithPrevious(const std::vector<CycleAnalysis>& p
     CycleDiff diff;
 
     // Ensure current cycles are computed.
-    if (!cycles_cached_) {
-        const_cast<CycleDetector*>(this)->AnalyzeCycles();
+    const_cast<CycleDetector*>(this)->AnalyzeCycles();
+
+    // Snapshot cached cycles under a shared lock; rest of the work uses the copy.
+    std::vector<CycleAnalysis> current_cycles;
+    {
+        std::shared_lock<std::shared_mutex> shared_lock(cache_mutex_);
+        current_cycles = cached_cycles_;
     }
 
     // Build signature sets for fast lookup.
     std::unordered_set<std::string> current_sigs;
-    current_sigs.reserve(cached_cycles_.size());
-    for (const auto& ca : cached_cycles_) {
+    current_sigs.reserve(current_cycles.size());
+    for (const auto& ca : current_cycles) {
         current_sigs.insert(CycleSignatureForDiff(ca.cycle));
     }
 
@@ -1123,7 +1153,7 @@ CycleDiff CycleDetector::CompareWithPrevious(const std::vector<CycleAnalysis>& p
     }
 
     // New cycles: in current but not in previous.
-    for (const auto& ca : cached_cycles_) {
+    for (const auto& ca : current_cycles) {
         std::string sig = CycleSignatureForDiff(ca.cycle);
         if (!previous_sigs.count(sig)) {
             diff.new_cycles.push_back(ca);
@@ -1139,7 +1169,7 @@ CycleDiff CycleDetector::CompareWithPrevious(const std::vector<CycleAnalysis>& p
     }
 
     // Persistent cycles: in both.
-    for (const auto& ca : cached_cycles_) {
+    for (const auto& ca : current_cycles) {
         std::string sig = CycleSignatureForDiff(ca.cycle);
         if (previous_sigs.count(sig)) {
             diff.persistent_cycles.push_back(ca);

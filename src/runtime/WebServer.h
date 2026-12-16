@@ -13,12 +13,14 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
 class WebServer {
 public:
     explicit WebServer(CommandLineArgs base_args);
+    ~WebServer();
 
     int Run();
 
@@ -98,6 +100,10 @@ private:
     mutable std::unordered_map<std::string, AnalysisTask> tasks_;
     mutable std::atomic<unsigned long long> next_task_id_{1};
 
+    // Background analysis task threads; joined before shutdown completes.
+    mutable std::mutex task_threads_mutex_;
+    mutable std::vector<std::thread> task_threads_;
+
     // Rate limiting: per-IP sliding window
     mutable std::mutex rate_limit_mutex_;
     mutable std::unordered_map<std::string, std::deque<std::int64_t>> rate_limit_windows_;
@@ -162,6 +168,7 @@ private:
         const std::string& task_id,
         CommandLineArgs request_args,
         std::string cache_key) const;
+    void JoinTaskThreads();
     void LoadTaskHistory();
     void PersistTaskHistoryLocked() const;
     void TrimTasksLocked() const;

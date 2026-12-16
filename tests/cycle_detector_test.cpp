@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <future>
 #include <unordered_map>
 #include <string>
 #include <vector>
@@ -224,6 +225,30 @@ TEST(CycleDetectorTest, DependencyLayersPlaceLeavesFirst) {
     EXPECT_EQ(layers[0], std::vector<std::string>({"D"}));
     EXPECT_EQ(layers[1], std::vector<std::string>({"B", "C"}));
     EXPECT_EQ(layers[2], std::vector<std::string>({"A"}));
+}
+
+TEST(CycleDetectorTest, ConcurrentCycleQueriesAreStable) {
+    std::unordered_map<std::string, BazelTarget> targets;
+    targets["A"] = MakeTarget("A", "cc_library", {"B"});
+    targets["B"] = MakeTarget("B", "cc_library", {"C"});
+    targets["C"] = MakeTarget("C", "cc_library", {"A"});
+    DependencyGraph graph(targets);
+    CycleDetector detector(graph, targets, "/tmp/workspace");
+
+    std::vector<std::future<size_t>> futures;
+    for (int i = 0; i < 4; ++i) {
+        futures.push_back(std::async(std::launch::async, [&detector]() {
+            size_t total = 0;
+            for (int j = 0; j < 25; ++j) {
+                total += detector.AnalyzeCycles().size();
+                total += detector.GetCycleStatistics().total_cycles;
+            }
+            return total;
+        }));
+    }
+    for (auto& future : futures) {
+        EXPECT_EQ(future.get(), 50u);  // 25 * (1 cycle + 1 stat)
+    }
 }
 
 TEST(CycleDetectorTest, RemovableDependencyDefaultsToLowConfidence) {

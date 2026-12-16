@@ -452,6 +452,23 @@ WebServer::WebServer(CommandLineArgs base_args) : base_args_(std::move(base_args
     LoadTaskHistory();
 }
 
+WebServer::~WebServer() {
+    JoinTaskThreads();
+}
+
+void WebServer::JoinTaskThreads() {
+    std::vector<std::thread> threads_to_join;
+    {
+        std::lock_guard<std::mutex> lock(task_threads_mutex_);
+        threads_to_join.swap(task_threads_);
+    }
+    for (auto& thread : threads_to_join) {
+        if (thread.joinable()) {
+            thread.join();
+        }
+    }
+}
+
 int WebServer::Run() {
     const int server_fd = CreateListenSocket();
     listen_fd_.store(server_fd);
@@ -478,9 +495,17 @@ int WebServer::Run() {
         }
 
         std::string client_ip = ExtractClientIp(client_addr);
-        std::thread([this, client_fd, client_ip]() {
-            HandleClient(client_fd, client_ip);
-        }).detach();
+        active_requests_.fetch_add(1);
+        try {
+            std::thread([this, client_fd, client_ip]() {
+                HandleClient(client_fd, client_ip);
+            }).detach();
+        } catch (const std::exception& error) {
+            active_requests_.fetch_sub(1);
+            ::close(client_fd);
+            LOG_WARN("Failed to spawn client thread: " + std::string(error.what()));
+            continue;
+        }
     }
 
     LOG_INFO("Shutting down: waiting for active requests to complete...");
@@ -502,6 +527,9 @@ int WebServer::Run() {
     if (fd >= 0) {
         ::close(fd);
     }
+
+    // Wait for background analysis threads before destroying shared state.
+    JoinTaskThreads();
 
     g_server_instance = nullptr;
 
@@ -542,7 +570,6 @@ int WebServer::CreateListenSocket() const {
 }
 
 void WebServer::HandleClient(int client_fd, const std::string& client_ip) const {
-    active_requests_.fetch_add(1);
     const auto request_start = std::chrono::steady_clock::now();
 
     // Ensure cleanup on any exit path
@@ -768,9 +795,23 @@ WebServer::HttpResponse WebServer::HandleAnalyzeRequest(const std::string& body)
 
     const std::string task_id = CreateTask(request_args);
     UpdateTaskStatus(task_id, "queued", "任务已创建，等待执行。");
-    std::thread([this, task_id, request_args, cache_key]() {
+    std::thread task_thread([this, task_id, request_args, cache_key]() {
         RunAnalyzeTask(task_id, request_args, cache_key);
-    }).detach();
+    });
+    try {
+        std::lock_guard<std::mutex> lock(task_threads_mutex_);
+        task_threads_.push_back(std::move(task_thread));
+    } catch (const std::exception& error) {
+        if (task_thread.joinable()) {
+            task_thread.join();
+        }
+        UpdateTaskStatus(task_id, "failed", error.what());
+        return HttpResponse{
+            500,
+            "application/json; charset=utf-8",
+            json({{"ok", false}, {"error", error.what()}}).dump(2),
+        };
+    }
 
     return HttpResponse{
         202,

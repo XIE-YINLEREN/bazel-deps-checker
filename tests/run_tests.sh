@@ -12,6 +12,7 @@ SRCS=(
     "$ROOT_DIR/tests/cycle_detector_test.cpp"
     "$ROOT_DIR/tests/output_report_test.cpp"
     "$ROOT_DIR/tests/command_line_test.cpp"
+    "$ROOT_DIR/tests/build_time_analyzer_test.cpp"
 )
 
 LIB_SRCS=(

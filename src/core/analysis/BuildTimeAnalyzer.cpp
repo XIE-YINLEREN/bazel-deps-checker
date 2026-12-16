@@ -12,6 +12,7 @@
 #include <regex>
 #include <unordered_set>
 #include <cmath>
+#include <ctime>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -229,7 +230,12 @@ public:
 
     void ClearAnalysis() {
         std::lock_guard<std::mutex> lock(analysis_mutex_);
+        ClearAnalysisLocked();
+    }
 
+private:
+    // 调用方必须已持有 analysis_mutex_
+    void ClearAnalysisLocked() {
         events_.clear();
         critical_path_.clear();
         suggestions_.clear();
@@ -252,7 +258,6 @@ public:
         last_error_.clear();
     }
 
-private:
     [[nodiscard]] bool ValidateWorkspace() const {
         if (workspace_path_.empty()) {
             last_error_ = "Workspace path is empty";
@@ -514,7 +519,8 @@ private:
     }
 
     bool LoadAndAnalyze(bool auto_generate_if_missing = true) {
-        ClearAnalysis();
+        // 调用方（RunFullAnalysis）已持有 analysis_mutex_
+        ClearAnalysisLocked();
 
         if (!LoadProfile(auto_generate_if_missing)) {
             return false;
@@ -1060,19 +1066,25 @@ private:
 
         for (const auto& event : events_) {
             if (IsMemoryEvent(event->name)) {
-                std::regex memory_regex(R"((\d+)\s*(KB|MB|GB))");
+                std::regex memory_regex(R"((\d+)\s*(kb|mb|gb))");
                 std::smatch matches;
                 std::string name_lower = event->name;
-                std::transform(name_lower.begin(), name_lower.end(), name_lower.begin(), ::tolower);
+                std::transform(name_lower.begin(), name_lower.end(), name_lower.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
                 if (std::regex_search(name_lower, matches, memory_regex)) {
                     if (matches.size() >= 3) {
-                        size_t memory_value = std::stoull(matches[1]);
+                        size_t memory_value = 0;
+                        try {
+                            memory_value = std::stoull(matches[1]);
+                        } catch (const std::exception&) {
+                            continue;
+                        }
                         std::string unit = matches[2];
 
-                        if (unit == "MB") {
+                        if (unit == "mb") {
                             memory_value *= 1024;
-                        } else if (unit == "GB") {
+                        } else if (unit == "gb") {
                             memory_value *= 1024 * 1024;
                         }
 
@@ -1724,8 +1736,15 @@ private:
         auto now = std::chrono::system_clock::now();
         auto in_time_t = std::chrono::system_clock::to_time_t(now);
 
+        std::tm tm_buf{};
+#if defined(_WIN32)
+        localtime_s(&tm_buf, &in_time_t);
+#else
+        localtime_r(&in_time_t, &tm_buf);
+#endif
+
         std::stringstream ss;
-        ss << std::put_time(std::localtime(&in_time_t), "%Y%m%d_%H%M%S");
+        ss << std::put_time(&tm_buf, "%Y%m%d_%H%M%S");
         return ss.str();
     }
 

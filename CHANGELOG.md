@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Review findings fixes (2026-12-16)
+
+- Restored a clean full build by fixing `WebServer` compile errors and wiring `SourceAnalyzer` stats (including `removable_scan_ms`) into SDK performance reports
+- Fixed `BuildTimeAnalyzer` deadlock when reloading an existing profile and corrected memory event unit parsing (`10 MB` etc.)
+- Restored the Web UI recent-task panel (`task-history-panel`) and workspace action styles; fixed `OutputReport` longest-cycle calculation, JSON control-character escaping, TTY detection, and unsupported format validation
+- Fixed cycle path duplication, self-loop reporting as `DIRECT_CYCLE`, dependency layer ordering, and removable-dependency confidence handling
+- Unified workspace fingerprinting (build files always, sources when needed), invalidated Web/context caches correctly, and detected non-zero Bazel exit codes with fallback
+- Wired `--tests`, `--exclude`, `--log-level`, `--quiet`, and `--retry-count` through CLI/parser/SDK; removed unimplemented `--max-depth` and `--cache-dir`
+- Hardened shell execution with `ShellQuote`, strict `--target` validation, no global cwd mutation, and removed wildcard CORS headers
+- Protected all `CycleDetector` edge caches and joined background Web UI task threads on shutdown
+- Fixed benchmark/smoke script include paths to resolve from the repository root; added homepage `task-history-panel` check to `smoke_ui.sh`
+- Added embedded GoogleTest unit test suite (`tests/run_tests.sh`) and synced README / PROGRESS documentation
+
 ### CLI and output unification
 
 - Reworked command-line parsing to use explicit value-based parsing instead of global singleton access
@@ -42,3 +55,5 @@
 
 - Repeatedly validated with full `clang++ -std=c++17 ...` builds
 - Verified local Web UI startup and smoke-checked key user-facing flows
+- Unit test suite (`bash tests/run_tests.sh`) passes 228/228 tests (0 failed)
+- Web UI homepage smoke check confirms `/api/health` and `task-history-panel` rendering

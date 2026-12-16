@@ -9,6 +9,9 @@
 
 - 最近一次功能收口提交：`6ce94af`  
   `[优化重构] 优化Web UI专业化体验并提升分析性能`
+- 当前修复轮次：2026-12-16 review findings 修复（`fix/review-findings`，Task 1-9）
+  - 修复编译阻断、构建耗时分析死锁、Web UI 最近任务面板、循环路径/自环/分层、缓存指纹与失效、CLI 选项接线与安全加固、并发缓存与 Web 线程生命周期
+  - 新增内嵌 GoogleTest 单元测试套件与验证脚本收口
 - 当前产品形态：
   - CLI 可运行 `cycle / unused / build-time`
   - Web UI 已具备本地工作台、异步任务、结果预览、预设、缓存管理
@@ -16,6 +19,11 @@
 - 当前已知环境现实：
   - 本机若没有 `bazel` / `bazelisk`，build-time 与依赖分析会失败
   - Web UI 已增加 Bazel 环境探测与友好提示
+  - macOS 上若默认 CommandLineTools SDK 与 `ld` 不兼容，编译/测试/验证脚本需设置 `SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`
+- 当前测试与基准框架：
+  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 228 个用例；支持 `--gtest_filter`）
+  - 微基准：`scripts/benchmark_parser.sh`、`scripts/benchmark_graph.sh`、`scripts/benchmark_source_analyzer.sh`（无 Bazel 可跑 synthetic 数据）
+  - 端到端：`scripts/smoke_ui.sh`、`scripts/benchmark_cache.sh`（分析任务与 cache 基准依赖 Bazel）
 
 ---
 
@@ -121,10 +129,12 @@
 - Web UI 已经较复杂，继续加功能时需要避免把页面重新做回“信息堆叠”
 - 结果比较、任务历史、快照导出等能力已经互相耦合，改动时要注意回归
 - build-time 体验强依赖本机 Bazel 环境，不能默认假设用户已经安装
-- 当前没有完整测试框架，回归验证仍主要依赖：
-  - `clang++ -std=c++17 ...`
-  - Web UI smoke
-  - benchmark 脚本
+- 目前已有单元测试与微基准，回归验证主要依赖：
+  - 全量 `clang++ -std=c++17 ...` 编译（macOS 需带 `SDKROOT`）
+  - `SDKROOT=... bash tests/run_tests.sh`（GoogleTest 单元测试）
+  - `scripts/smoke_ui.sh` Web UI smoke
+  - `scripts/benchmark_*.sh` 微基准
+- 无 Bazel 环境时，`smoke_ui.sh` 的 `/api/analyze` 与 `benchmark_cache.sh` 会失败；仅可验证页面/健康检查与 synthetic 微基准
 
 ---
 
@@ -263,3 +273,25 @@
 - 新增 `scripts/benchmark_all.sh`，统一运行 parser / graph / source-analysis / cache benchmark，并输出 `${RESULTS_DIR}/benchmark-all-summary.txt`
 - 扩展 `scripts/summarize_benchmark.py`，输出 samples / median / mean / min / max / p90，并支持可选阈值与 `--fail-on-regression`
 - 更新 `PERF_NOTES.md`，补充 benchmark 矩阵、推荐采样方式、冷/热路径解释和回归判断标准
+
+### 2026-12-16（review findings 修复完成）
+
+- 编译与运行时：
+  - 修复 `WebServer` 编译错误与 `SourceAnalyzer` 可移除依赖统计采集，`SourceAnalyzer::RuntimeStats` 新增 `removable_scan_ms`
+  - 修复 `BuildTimeAnalyzer` 重入死锁与内存事件单位解析，识别 `10 MB` 等内存事件
+- 功能正确性：
+  - 恢复 Web UI 最近任务面板 `task-history-panel` 及收藏/最近工作区按钮样式，补齐 `OutputReport` 最长循环统计、JSON 控制字符转义与格式边界校验
+  - 修复循环路径重复端点、自环按 `DIRECT_CYCLE` 上报、依赖分层（叶子层在前）与可移除依赖置信度覆盖问题
+  - 统一工作区指纹（始终包含 `WORKSPACE`/`BUILD*`/`.bzl`，需要时包含源码），Web/依赖上下文缓存正确失效，Bazel 非零退出码被识别并回退
+  - 接通 `--tests`、`--exclude`、`--log-level`、`--quiet`、`--retry-count`，移除未实现的 `--max-depth`、`--cache-dir`
+- 安全与并发：
+  - 新增 `ShellQuote`，命令执行统一转义，`--target` 范围严格字符校验，移除通配 CORS 头
+  - `CycleDetector` 边缘缓存全部加锁，`WebServer` 在退出/析构时 join 后台任务线程
+- 测试与文档：
+  - 新增内嵌 GoogleTest 单元测试套件 `tests/run_tests.sh`，当前 228 个用例全部通过（`0 failed`）
+  - 修复 benchmark/smoke 脚本 include 路径为 `$ROOT_DIR` 绝对路径，`smoke_ui.sh` 新增首页 `task-history-panel` 检查
+  - 同步更新 `README.md`、`PROGRESS.md`、`CHANGELOG.md`
+- 验证结果（macOS，`SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`）：
+  - 全量编译 exit 0（仅既有 warning）
+  - `bash tests/run_tests.sh`：228 tests / 228 passed / 0 failed
+  - Web UI 首页 smoke：`/api/health` 返回 ok，`/` 页面包含 `id="task-history-panel"`

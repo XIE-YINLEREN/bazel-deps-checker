@@ -13,7 +13,8 @@ mkdir -p "$RESULTS_DIR"
 echo "[1/3] Compiling parser micro-benchmark..."
 clang++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
   -DBAZEL_DEPS_CHECKER_PARSER_BENCHMARK \
-  -Isrc -Isrc/common -Isrc/core -Isrc/runtime -Ithirds \
+  -I"$ROOT_DIR/src" -I"$ROOT_DIR/src/common" -I"$ROOT_DIR/src/core" \
+  -I"$ROOT_DIR/src/runtime" -I"$ROOT_DIR/thirds" \
   "$ROOT_DIR/scripts/parser_micro_benchmark.cpp" \
   "$ROOT_DIR/src/common/WorkspaceFingerprint.cpp" \
   "$ROOT_DIR/src/common/log/logger.cpp" \

@@ -15,22 +15,26 @@ cleanup() {
 
 trap cleanup EXIT
 
-echo "[1/4] Compiling binary..."
+echo "[1/5] Compiling binary..."
 clang++ -std=c++17 -Wall -Wextra -Wpedantic \
-  -Isrc -Isrc/common -Isrc/core -Isrc/runtime -Ithirds \
+  -I"$ROOT_DIR/src" -I"$ROOT_DIR/src/common" -I"$ROOT_DIR/src/core" \
+  -I"$ROOT_DIR/src/runtime" -I"$ROOT_DIR/thirds" \
   $(find "$ROOT_DIR/src" -name '*.cpp' | tr '\n' ' ') \
   -o "$BUILD_OUTPUT"
 
-echo "[2/4] Starting Web UI on port ${PORT}..."
+echo "[2/5] Starting Web UI on port ${PORT}..."
 "$BUILD_OUTPUT" --ui --port "$PORT" >/tmp/bazel-deps-checker-smoke.log 2>&1 &
 SERVER_PID=$!
 sleep 1
 
-echo "[3/4] Checking health endpoint..."
+echo "[3/5] Checking health endpoint..."
 curl -fsS "http://127.0.0.1:${PORT}/api/health" >/tmp/bazel-deps-checker-health.json
 cat /tmp/bazel-deps-checker-health.json
 
-echo "[4/4] Creating and polling one analysis task..."
+echo "[4/5] Checking homepage renders task history panel..."
+curl -fsS "http://127.0.0.1:${PORT}/" | grep -q 'id="task-history-panel"'
+
+echo "[5/5] Creating and polling one analysis task..."
 TASK_ID="$(
   curl -fsS -X POST "http://127.0.0.1:${PORT}/api/analyze" \
     -H 'Content-Type: application/json' \

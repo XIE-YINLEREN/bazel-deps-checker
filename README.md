@@ -329,9 +329,13 @@ When running with `--ui`, the app starts a local HTTP service with these main en
 
 ## 验证脚本 / Validation Scripts
 
+- `tests/run_tests.sh`  
+  编译并运行基于内嵌 GoogleTest 的单元测试套件，覆盖依赖图、循环检测、源码分析、输出报告、CLI 校验、解析器过滤、工作区指纹、shell 转义与 Web UI 页面回归；可追加 gtest 参数（如 `--gtest_filter='CycleDetectorTest.*'`）。  
+  Compiles and runs the embedded GoogleTest unit test suite covering graph, cycle detection, source analysis, output reports, CLI validation, parser filtering, workspace fingerprint, shell quoting, and Web UI page regressions; extra gtest flags (e.g. `--gtest_filter='CycleDetectorTest.*'`) are passed through.
+
 - `scripts/smoke_ui.sh`  
-  编译程序、启动本地 Web UI、检查 `/api/health`，并提交一次分析任务后轮询直到完成。  
-  Compiles the app, starts the local Web UI, checks `/api/health`, and polls one analysis task until completion.
+  编译程序、启动本地 Web UI、检查 `/api/health` 与首页 `task-history-panel` 渲染，并提交一次分析任务后轮询直到完成（分析任务本身依赖 Bazel）。  
+  Compiles the app, starts the local Web UI, checks `/api/health` and that the homepage renders `task-history-panel`, and polls one analysis task until completion (the analysis task itself requires Bazel).
 
 - `scripts/benchmark_cache.sh`  
   编译程序并启动本地 Web UI；对冷启动 `cycle` 和 warm `unused` 做多次采样，输出 sample、median 和 mean。  
@@ -353,12 +357,16 @@ When running with `--ui`, the app starts a local HTTP service with these main en
 Examples:
 
 ```bash
+SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk bash tests/run_tests.sh
+bash tests/run_tests.sh --gtest_filter='CycleDetectorTest.*'
 bash scripts/smoke_ui.sh
 bash scripts/benchmark_cache.sh
 SAMPLES=5 bash scripts/benchmark_cache.sh
 SAMPLES=2 bash scripts/benchmark_parser.sh
 SAMPLES=2 bash scripts/benchmark_all.sh
 ```
+
+说明：需要链接的 `clang++` 命令（包括单元测试与各验证脚本）在 macOS 上若默认 CommandLineTools SDK 与链接器不兼容，请显式设置 `SDKROOT` 为 Xcode SDK（如上例）；所有脚本均基于自身位置解析仓库根目录，可从任意当前目录调用。
 
 ---
 

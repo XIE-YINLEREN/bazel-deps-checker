@@ -21,7 +21,8 @@ trap cleanup EXIT
 
 echo "[1/5] Compiling binary..."
 clang++ -std=c++17 -Wall -Wextra -Wpedantic \
-  -Isrc -Isrc/common -Isrc/core -Isrc/runtime -Ithirds \
+  -I"$ROOT_DIR/src" -I"$ROOT_DIR/src/common" -I"$ROOT_DIR/src/core" \
+  -I"$ROOT_DIR/src/runtime" -I"$ROOT_DIR/thirds" \
   $(find "$ROOT_DIR/src" -name '*.cpp' | tr '\n' ' ') \
   -o "$BUILD_OUTPUT"
 

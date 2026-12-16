@@ -12,7 +12,8 @@ mkdir -p "$RESULTS_DIR"
 
 echo "[1/3] Compiling SourceAnalyzer micro-benchmark..."
 clang++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
-  -Isrc -Isrc/common -Isrc/core -Isrc/runtime -Ithirds \
+  -I"$ROOT_DIR/src" -I"$ROOT_DIR/src/common" -I"$ROOT_DIR/src/core" \
+  -I"$ROOT_DIR/src/runtime" -I"$ROOT_DIR/thirds" \
   "$ROOT_DIR/scripts/source_analyzer_micro_benchmark.cpp" \
   -o "$BUILD_OUTPUT"
 

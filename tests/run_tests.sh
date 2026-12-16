@@ -23,6 +23,9 @@ LIB_SRCS=(
     "$ROOT_DIR/src/core/output/OutputReport.cpp"
     "$ROOT_DIR/src/core/parser/AdvancedBazelQueryParser.cpp"
     "$ROOT_DIR/src/core/analysis/BuildTimeAnalyzer.cpp"
+    "$ROOT_DIR/src/runtime/BazelAnalyzerSDK.cpp"
+    "$ROOT_DIR/src/runtime/WebServer.cpp"
+    "$ROOT_DIR/src/runtime/WebUiPage.cpp"
     "$ROOT_DIR/thirds/googletest/gtest-all.cc"
     "$ROOT_DIR/thirds/googletest/gtest_main.cc"
 )
@@ -43,7 +46,7 @@ fi
 mkdir -p "$BUILD_DIR"
 
 echo "[1/3] Compiling tests (${#EXISTING_SRCS[@]} test files)..."
-clang++ -std=c++17 -O0 -g -Wall -Wextra \
+clang++ -std=c++17 -O0 -g -Wall -Wextra -pthread \
     -I"$ROOT_DIR/src" \
     -I"$ROOT_DIR/src/common" \
     -I"$ROOT_DIR/src/core" \

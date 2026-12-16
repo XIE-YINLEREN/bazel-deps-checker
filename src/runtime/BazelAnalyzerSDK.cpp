@@ -280,6 +280,7 @@ private:
         std::chrono::steady_clock::time_point total_start,
         std::chrono::steady_clock::time_point analysis_start,
         std::chrono::steady_clock::time_point render_start) {
+        CaptureSourceAnalyzerStats();
         const auto end = std::chrono::steady_clock::now();
         last_performance_.analysis_ms = ToMillis(render_start - analysis_start);
         last_performance_.report_render_ms = ToMillis(end - render_start);

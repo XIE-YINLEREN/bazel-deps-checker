@@ -425,24 +425,6 @@ void FillTaskMetadataFromResponse(WebServer::AnalysisTask& task, const std::stri
     }
 }
 
-void SignalHandler(int signal) {
-    (void)signal;
-    if (g_server_instance) {
-        // Access shutdown_requested_ via the global; we set it through a helper.
-        // Since shutdown_requested_ is std::atomic<bool>, this is safe.
-        // We use a const_cast hack because the signal handler cannot call non-static
-        // methods, but writing to an atomic<bool> is safe.
-        const_cast<WebServer*>(g_server_instance)->shutdown_requested_.store(true);
-
-        // Close the listen socket to unblock accept()
-        int fd = const_cast<WebServer*>(g_server_instance)->listen_fd_.load();
-        if (fd >= 0) {
-            ::close(fd);
-            const_cast<WebServer*>(g_server_instance)->listen_fd_.store(-1);
-        }
-    }
-}
-
 std::string ExtractClientIp(const sockaddr_in& client_addr) {
     char ip_str[INET_ADDRSTRLEN] = {};
     ::inet_ntop(AF_INET, &client_addr.sin_addr, ip_str, sizeof(ip_str));
@@ -462,6 +444,19 @@ double DurationMs(const std::chrono::steady_clock::time_point& start) {
 
 }  // namespace
 
+void WebServer::SignalHandler(int signal) {
+    (void)signal;
+    if (!g_server_instance) {
+        return;
+    }
+    g_server_instance->shutdown_requested_.store(true);
+    int fd = g_server_instance->listen_fd_.load();
+    if (fd >= 0) {
+        ::close(fd);
+        g_server_instance->listen_fd_.store(-1);
+    }
+}
+
 WebServer::WebServer(CommandLineArgs base_args) : base_args_(std::move(base_args)), start_time_(std::chrono::steady_clock::now()) {
     LoadTaskHistory();
 }
@@ -473,8 +468,8 @@ int WebServer::Run() {
 
     // Register signal handlers for graceful shutdown
     g_server_instance = this;
-    std::signal(SIGINT, SignalHandler);
-    std::signal(SIGTERM, SignalHandler);
+    std::signal(SIGINT, WebServer::SignalHandler);
+    std::signal(SIGTERM, WebServer::SignalHandler);
 
     std::cout << "Web UI started at http://127.0.0.1:" << base_args_.port << std::endl;
     std::cout << "Press Ctrl+C to stop." << std::endl;
@@ -562,7 +557,7 @@ void WebServer::HandleClient(int client_fd, const std::string& client_ip) const 
     // Ensure cleanup on any exit path
     struct ClientGuard {
         int fd;
-        const std::atomic<int>& counter;
+        std::atomic<int>& counter;
         const std::string& ip;
         const std::chrono::steady_clock::time_point& start;
         ~ClientGuard() {

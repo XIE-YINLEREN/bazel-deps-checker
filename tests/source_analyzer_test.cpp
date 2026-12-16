@@ -252,6 +252,10 @@ TEST_F(SourceAnalyzerTest, RemovableDependenciesIdentifiesUnusedDeps) {
     EXPECT_EQ(removable_names.count("//pkg:b_lib"), 1u);
     EXPECT_EQ(removable_names.count("//pkg:c_lib"), 1u);
     EXPECT_EQ(removable_names.count("//pkg:a_lib"), 0u);
+
+    auto stats = analyzer->GetRuntimeStats();
+    EXPECT_GE(stats.removable_scan_ms, 0.0);
+    EXPECT_GT(stats.dependency_check_count, 0u);
 }
 
 // ---------------------------------------------------------------------------

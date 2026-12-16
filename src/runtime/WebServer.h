@@ -103,7 +103,7 @@ private:
     // Graceful shutdown
     std::atomic<bool> shutdown_requested_{false};
     std::atomic<int> listen_fd_{-1};
-    std::atomic<int> active_requests_{0};
+    mutable std::atomic<int> active_requests_{0};
 
     // Server start time for uptime tracking
     std::chrono::steady_clock::time_point start_time_{};
@@ -190,6 +190,7 @@ private:
     std::string ComputeWebSocketAcceptKey(const std::string& client_key) const;
     void RemoveWebSocketClient(int fd) const;
 
+    static void SignalHandler(int signal);
     static std::string BuildStatusText(int status_code);
     static std::string BuildUiPage();
 };

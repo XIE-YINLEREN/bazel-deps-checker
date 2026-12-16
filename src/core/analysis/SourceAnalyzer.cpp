@@ -723,13 +723,28 @@ bool SourceAnalyzer::IsDependencyNeeded(const std::string& target_name, const st
 }
 
 std::vector<RemovableDependency> SourceAnalyzer::GetRemovableDependencies(const std::string& target_name) {
+    const auto start_time = std::chrono::steady_clock::now();
+    auto record_stats = [&]() {
+        const auto end_time = std::chrono::steady_clock::now();
+        const double elapsed_ms = std::chrono::duration<double, std::milli>(end_time - start_time).count();
+        std::lock_guard<std::mutex> stats_lock(stats_mutex_);
+        runtime_stats_.removable_scan_ms += elapsed_ms;
+    };
+
     // Fast-path: shared lock for cache lookup
+    std::vector<RemovableDependency> cached_deps;
+    bool cache_hit = false;
     {
         std::shared_lock<std::shared_mutex> shared_lock(cache_mutex_);
         auto cache_it = removable_dependencies_cache_.find(target_name);
         if (cache_it != removable_dependencies_cache_.end()) {
-            return cache_it->second;
+            cached_deps = cache_it->second;
+            cache_hit = true;
         }
+    }
+    if (cache_hit) {
+        record_stats();
+        return cached_deps;
     }
 
     // Computation outside cache_mutex_ -- IsDependencyNeeded acquires locks internally
@@ -738,6 +753,7 @@ std::vector<RemovableDependency> SourceAnalyzer::GetRemovableDependencies(const 
     auto target_it = targets_.find(target_name);
     if (target_it == targets_.end()) {
         LOG_WARN("Target not found: " + target_name);
+        record_stats();
         return removable_deps;
     }
 
@@ -777,6 +793,7 @@ std::vector<RemovableDependency> SourceAnalyzer::GetRemovableDependencies(const 
         std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
         removable_dependencies_cache_[target_name] = removable_deps;
     }
+    record_stats();
     return removable_deps;
 }
 

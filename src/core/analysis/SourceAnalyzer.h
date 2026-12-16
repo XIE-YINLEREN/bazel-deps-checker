@@ -66,6 +66,7 @@ public:
         double parse_file_ms{0.0};
         double analyze_target_ms{0.0};
         double dependency_check_ms{0.0};
+        double removable_scan_ms{0.0};
         size_t parsed_file_count{0};
         size_t analyzed_target_count{0};
         size_t dependency_check_count{0};

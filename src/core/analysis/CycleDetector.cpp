@@ -280,38 +280,40 @@ std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtCodeLevel(
         }
     }
 
-    std::vector<RemovableDependency> results;
-
     if (!source_analyzer_) {
-        return results;
+        return {};
     }
 
     try {
         // Only do a single from-level analysis and cache results by to_target.
         auto removable_deps = source_analyzer_->GetRemovableDependencies(from);
 
+        // Build the complete from-level entry off-cache so an exception cannot
+        // leave a partially populated key behind and retries can repopulate.
+        std::unordered_map<std::string, std::vector<RemovableDependency>> from_results;
+        from_results.reserve(removable_deps.size() + 1);
+        for (const auto& dep : removable_deps) {
+            from_results[dep.to_target].push_back(dep);
+        }
+        from_results.emplace(to, std::vector<RemovableDependency>{});
+
         std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
-        if (code_level_cache_.find(from) == code_level_cache_.end()) {
-            auto& from_cache = code_level_cache_[from];
-            from_cache.reserve(removable_deps.size() + 1);
-            for (const auto& dep : removable_deps) {
-                from_cache[dep.to_target].push_back(dep);
+        auto [from_it, inserted] = code_level_cache_.try_emplace(from, std::move(from_results));
+        if (!inserted) {
+            // Another call populated `from` concurrently; merge missing targets
+            // without overwriting results it already stored.
+            for (const auto& entry : from_results) {
+                from_it->second.try_emplace(entry.first, entry.second);
             }
         }
         if (const auto* cached = FindCachedDependencyResults(code_level_cache_, from, to)) {
             return *cached;
         }
-        code_level_cache_[from].emplace(to, std::vector<RemovableDependency>{});
-        return std::vector<RemovableDependency>{};
+        return {};
     } catch (const std::exception& e) {
         LOG_WARN("Code-level analysis failed (" + from + " -> " + to + "): " + e.what());
     }
-
-    std::unique_lock<std::shared_mutex> exclusive_lock(cache_mutex_);
-    if (const auto* cached = FindCachedDependencyResults(code_level_cache_, from, to)) {
-        return *cached;
-    }
-    return StoreDependencyResults(code_level_cache_, from, to, std::move(results));
+    return {};
 }
 
 std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtTargetLevel(

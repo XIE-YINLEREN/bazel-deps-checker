@@ -112,19 +112,6 @@ bool IsBazelWorkspacePath(const std::filesystem::path& workspace_path) {
            std::filesystem::exists(workspace_path / "MODULE.bazel", error_code);
 }
 
-bool IsTrackedWorkspaceFile(const std::filesystem::path& path) {
-    const std::string filename = path.filename().string();
-    if (filename == "WORKSPACE" || filename == "WORKSPACE.bazel" || filename == "MODULE.bazel" ||
-        filename == "BUILD" || filename == "BUILD.bazel") {
-        return true;
-    }
-
-    const std::string ext = path.extension().string();
-    return ext == ".bzl" || ext == ".c" || ext == ".cc" || ext == ".cpp" || ext == ".cxx" ||
-           ext == ".h" || ext == ".hh" || ext == ".hpp" || ext == ".hxx" || ext == ".inc" ||
-           ext == ".inl";
-}
-
 json BuildWorkspaceWatchState(const std::string& workspace_path) {
     namespace fs = std::filesystem;
     fs::path workspace(workspace_path);
@@ -795,16 +782,27 @@ WebServer::HttpResponse WebServer::HandleAnalyzeRequest(const std::string& body)
 
     const std::string task_id = CreateTask(request_args);
     UpdateTaskStatus(task_id, "queued", "任务已创建，等待执行。");
-    std::thread task_thread([this, task_id, request_args, cache_key]() {
-        RunAnalyzeTask(task_id, request_args, cache_key);
-    });
     try {
-        std::lock_guard<std::mutex> lock(task_threads_mutex_);
-        task_threads_.push_back(std::move(task_thread));
-    } catch (const std::exception& error) {
-        if (task_thread.joinable()) {
-            task_thread.join();
+        std::thread task_thread([this, task_id, request_args, cache_key]() {
+            RunAnalyzeTask(task_id, request_args, cache_key);
+        });
+        try {
+            std::lock_guard<std::mutex> lock(task_threads_mutex_);
+            task_threads_.push_back(std::move(task_thread));
+        } catch (const std::exception& error) {
+            // Update before joining so a completed worker result is not
+            // overwritten after the join returns.
+            UpdateTaskStatus(task_id, "failed", error.what());
+            if (task_thread.joinable()) {
+                task_thread.join();
+            }
+            return HttpResponse{
+                500,
+                "application/json; charset=utf-8",
+                json({{"ok", false}, {"error", error.what()}}).dump(2),
+            };
         }
+    } catch (const std::exception& error) {
         UpdateTaskStatus(task_id, "failed", error.what());
         return HttpResponse{
             500,

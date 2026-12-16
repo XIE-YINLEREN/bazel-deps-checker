@@ -60,6 +60,10 @@ std::string ToHex64(std::uint64_t value) {
 
 }  // namespace
 
+bool IsTrackedWorkspaceFile(const std::filesystem::path& path) {
+    return IsTrackedFile(path, /*include_sources=*/true);
+}
+
 std::string ComputeWorkspaceFingerprint(const std::string& workspace_path, bool include_sources) {
     if (workspace_path.empty()) {
         return "missing";
@@ -106,10 +110,15 @@ std::string ComputeWorkspaceFingerprint(const std::string& workspace_path, bool 
             continue;
         }
 
-        std::error_code rel_ec;
-        fs::path relative = fs::relative(entry.path(), workspace, rel_ec);
-        if (rel_ec || relative.empty()) {
-            relative = entry.path().lexically_relative(workspace);
+        // Iterator paths are built from the workspace root, so lexical
+        // relativization is sufficient and avoids per-file realpath resolution.
+        fs::path relative = entry.path().lexically_relative(workspace);
+        if (relative.empty()) {
+            std::error_code rel_ec;
+            relative = fs::relative(entry.path(), workspace, rel_ec);
+            if (rel_ec || relative.empty()) {
+                continue;
+            }
         }
 
         entries.push_back(FingerprintEntry{

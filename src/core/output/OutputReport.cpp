@@ -101,6 +101,28 @@ void ValidateBuildTimeFormat(OutputFormat format) {
     }
 }
 
+bool IsSupportedCycleFormat(OutputFormat format) {
+    switch (format) {
+        case OutputFormat::CONSOLE:
+        case OutputFormat::MARKDOWN:
+        case OutputFormat::JSON:
+        case OutputFormat::HTML:
+        case OutputFormat::DOT:
+        case OutputFormat::SARIF:
+            return true;
+        case OutputFormat::CSV:
+            return false;
+    }
+    return false;
+}
+
+void ValidateCycleFormat(OutputFormat format) {
+    if (!IsSupportedCycleFormat(format)) {
+        throw std::invalid_argument(
+            "Output format 'csv' is not supported for cycle analysis.");
+    }
+}
+
 std::string CycleTypeToString(CycleType type);
 std::string BuildCyclePath(const std::vector<std::string>& cycle) {
     size_t total = 0;
@@ -361,6 +383,7 @@ void DispatchReportByFormat(
 std::string OutputReport::RenderCycleReport(
     const std::vector<CycleAnalysis>& cycles,
     const OutputFormat& format) const {
+    ValidateCycleFormat(format);
     if (format == OutputFormat::DOT) {
         return RenderCycleDotReport(cycles);
     }
@@ -401,6 +424,7 @@ std::string OutputReport::RenderBuildTimeReport(
 void OutputReport::GenerateCycleReport(
     const std::vector<CycleAnalysis>& cycles,
     const OutputFormat& format) const {
+    ValidateCycleFormat(format);
     WriteToConfiguredOutput(output_path_, [this, &cycles, &format](std::ostream& os) {
         GenerateCycleReport(cycles, format, os);
     });
@@ -427,6 +451,7 @@ void OutputReport::GenerateCycleReport(
     const std::vector<CycleAnalysis>& cycles,
     const OutputFormat& format,
     std::ostream& output_stream) const {
+    ValidateCycleFormat(format);
     if (format == OutputFormat::DOT) {
         output_stream << RenderCycleDotReport(cycles);
         return;

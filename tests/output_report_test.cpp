@@ -254,7 +254,7 @@ TEST(OutputReportTest, BuildTimeRejectsUnsupportedFormats) {
 }
 
 // ---------------------------------------------------------------------------
-// Test 14: Rendering to a non-stdout stream never emits ANSI escapes
+// Test 15: Rendering to a non-stdout stream never emits ANSI escapes
 // ---------------------------------------------------------------------------
 TEST(OutputReportTest, StreamOutputHasNoAnsiEscapes) {
     OutputReport report;
@@ -271,4 +271,24 @@ TEST(OutputReportTest, StreamOutputHasNoAnsiEscapes) {
     std::vector<RemovableDependency> deps;
     const std::string deps_out = report.RenderUnusedDependenciesReport(deps, OutputFormat::CONSOLE);
     EXPECT_EQ(deps_out.find('\033'), std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// Test 16: Cycle reports reject CSV instead of silently falling back
+// ---------------------------------------------------------------------------
+TEST(OutputReportTest, CycleRejectsCsvFormat) {
+    OutputReport report;
+
+    CycleAnalysis analysis;
+    analysis.cycle = {"//pkg:A", "//pkg:B"};
+    analysis.cycle_type = CycleType::DIRECT_CYCLE;
+    analysis.contains_test_targets = false;
+    analysis.contains_external_deps = false;
+
+    EXPECT_THROW(report.RenderCycleReport({analysis}, OutputFormat::CSV), std::invalid_argument);
+    EXPECT_THROW(report.GenerateCycleReport({analysis}, OutputFormat::CSV), std::invalid_argument);
+
+    // DOT and SARIF remain supported for cycle reports.
+    EXPECT_NO_THROW(report.RenderCycleReport({analysis}, OutputFormat::DOT));
+    EXPECT_NO_THROW(report.RenderCycleReport({analysis}, OutputFormat::SARIF));
 }

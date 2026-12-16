@@ -13,7 +13,7 @@
 - Hardened shell execution with `ShellQuote`, strict `--target` validation, no global cwd mutation, and removed wildcard CORS headers
 - Protected all `CycleDetector` edge caches and joined background Web UI task threads on shutdown
 - Fixed benchmark/smoke script include paths to resolve from the repository root; added homepage `task-history-panel` check to `smoke_ui.sh`
-- Added embedded GoogleTest unit test suite (`tests/run_tests.sh`) and synced README / PROGRESS documentation
+- Extended the existing embedded GoogleTest unit test suite (`tests/run_tests.sh`) and synced README / PROGRESS documentation
 
 ### CLI and output unification
 

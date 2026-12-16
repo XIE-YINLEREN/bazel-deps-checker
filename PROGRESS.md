@@ -11,7 +11,7 @@
   `[优化重构] 优化Web UI专业化体验并提升分析性能`
 - 当前修复轮次：2026-12-16 review findings 修复（`fix/review-findings`，Task 1-9）
   - 修复编译阻断、构建耗时分析死锁、Web UI 最近任务面板、循环路径/自环/分层、缓存指纹与失效、CLI 选项接线与安全加固、并发缓存与 Web 线程生命周期
-  - 新增内嵌 GoogleTest 单元测试套件与验证脚本收口
+  - 补充内嵌 GoogleTest 单元测试用例与验证脚本收口
 - 当前产品形态：
   - CLI 可运行 `cycle / unused / build-time`
   - Web UI 已具备本地工作台、异步任务、结果预览、预设、缓存管理
@@ -288,7 +288,7 @@
   - 新增 `ShellQuote`，命令执行统一转义，`--target` 范围严格字符校验，移除通配 CORS 头
   - `CycleDetector` 边缘缓存全部加锁，`WebServer` 在退出/析构时 join 后台任务线程
 - 测试与文档：
-  - 新增内嵌 GoogleTest 单元测试套件 `tests/run_tests.sh`，当前 229 个用例全部通过（`0 failed`）
+  - 补充内嵌 GoogleTest 单元测试 `tests/run_tests.sh` 用例（沿用既有套件），当前 229 个用例全部通过（`0 failed`）
   - 修复 benchmark/smoke 脚本 include 路径为 `$ROOT_DIR` 绝对路径，`smoke_ui.sh` 新增首页 `task-history-panel` 检查
   - 同步更新 `README.md`、`PROGRESS.md`、`CHANGELOG.md`
 - 验证结果（macOS，`SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`）：

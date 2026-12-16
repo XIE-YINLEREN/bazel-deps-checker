@@ -84,8 +84,9 @@ public:
     // 解析输出内容
     [[nodiscard]] std::string ExtractRuleTypeFromLabel(const std::string& label);
 
-    // 命令执行
-    [[nodiscard]] std::string ExecuteBazelCommand(const std::string& command);
+    // 命令执行（partial_success 用于标记 query 的退出码 3 部分成功）
+    [[nodiscard]] std::string ExecuteBazelCommand(const std::string& command,
+                                                  bool* partial_success = nullptr);
 
     // 解析单个目标
     [[nodiscard]] BazelTarget ParseTargetFromLabelKind(const std::string& line);

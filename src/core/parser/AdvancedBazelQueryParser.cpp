@@ -3,6 +3,7 @@
 #include "common/WorkspaceFingerprint.h"
 #include "pipe.h"
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <future>
 #include <mutex>
@@ -46,6 +47,14 @@ std::string BuildParserCacheKey(
         key += pattern;
     }
     return key;
+}
+
+bool IsQueryCommand(const std::string& command) {
+    if (command.compare(0, 5, "query") != 0) {
+        return false;
+    }
+    return command.size() == 5 ||
+           std::isspace(static_cast<unsigned char>(command[5])) != 0;
 }
 
 }  // namespace
@@ -143,6 +152,7 @@ void AdvancedBazelQueryParser::FilterTargets(
 
 std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWorkspace() {
     const auto start_time = std::chrono::high_resolution_clock::now();
+    const size_t errors_before = parse_stats_.parse_errors;
 
     std::unordered_map<std::string, BazelTarget> targets;
     const std::string cache_key = BuildParserCacheKey(
@@ -162,6 +172,9 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
         }
     }
 
+    bool parse_failed = false;
+    std::string failure_message;
+
     try {
         if (!ValidateBazelEnvironment()) {
             parse_stats_.parse_errors++;
@@ -176,6 +189,7 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
         LOG_WARN("Comprehensive query failed: " + std::string(e.what()) +
                  ", falling back to concurrent queries");
         parse_stats_.parse_errors++;
+        failure_message = e.what();
 
         // 回退到并发查询
         try {
@@ -184,6 +198,9 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
         } catch (const std::exception& e2) {
             LOG_ERROR("Concurrent query also failed: " + std::string(e2.what()));
             parse_stats_.parse_errors++;
+            parse_failed = true;
+            failure_message = std::string("comprehensive query failed: ") + e.what() +
+                              "; concurrent query failed: " + e2.what();
         }
     }
 
@@ -193,6 +210,15 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
     const auto end_time = std::chrono::high_resolution_clock::now();
     const double elapsed_ms = std::chrono::duration<double, std::milli>(end_time - start_time).count();
     parse_stats_.parse_time_ms = elapsed_ms;
+
+    const bool had_errors = parse_stats_.parse_errors > errors_before;
+    if (parse_failed || (targets.empty() && had_errors)) {
+        if (failure_message.empty()) {
+            failure_message = "Bazel queries reported parse errors and produced no targets";
+        }
+        LOG_ERROR("Workspace parsing failed: " + failure_message);
+        throw std::runtime_error("Failed to parse Bazel workspace: " + failure_message);
+    }
 
     {
         std::lock_guard<std::mutex> lock(GetParsedWorkspaceCacheMutex());
@@ -234,11 +260,15 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWith
     query += " --output=label_kind";
     query += query_etr_command;
 
-    std::string output = ExecuteBazelCommand(query);
+    bool partial_success = false;
+    std::string output = ExecuteBazelCommand(query, &partial_success);
+    if (partial_success) {
+        parse_stats_.parse_errors++;
+        LOG_WARN("Comprehensive query returned partial results (Bazel exit code 3)");
+    }
 
     if (output.empty()) {
         LOG_WARN("Comprehensive query returned empty output");
-        parse_stats_.parse_errors++;
         return targets;
     }
 
@@ -395,7 +425,12 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWith
         query_cmd += " --output=label";
         query_cmd += query_etr_command;
 
-        std::string targets_output = ExecuteBazelCommand(query_cmd);
+        bool partial_success = false;
+        std::string targets_output = ExecuteBazelCommand(query_cmd, &partial_success);
+        if (partial_success) {
+            parse_stats_.parse_errors++;
+            LOG_WARN("Individual target query returned partial results (Bazel exit code 3)");
+        }
         std::vector<std::string> target_labels = SplitLines(targets_output);
 
         LOG_INFO("Found " + std::to_string(target_labels.size()) + " C++ targets to query individually");
@@ -464,10 +499,14 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWith
         query_cmd += " --output=label";
         query_cmd += query_etr_command;
 
-        std::string targets_output = ExecuteBazelCommand(query_cmd);
+        bool partial_success = false;
+        std::string targets_output = ExecuteBazelCommand(query_cmd, &partial_success);
+        if (partial_success) {
+            parse_stats_.parse_errors++;
+            LOG_WARN("Concurrent query returned partial results (Bazel exit code 3)");
+        }
         if (targets_output.empty()) {
             LOG_WARN("Concurrent query returned empty target list");
-            parse_stats_.parse_errors++;
             return targets;
         }
 
@@ -579,7 +618,12 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseAllT
     query_cmd += " --output=label";
     query_cmd += query_etr_command;
 
-    std::string targets_output = ExecuteBazelCommand(query_cmd);
+    bool partial_success = false;
+    std::string targets_output = ExecuteBazelCommand(query_cmd, &partial_success);
+    if (partial_success) {
+        parse_stats_.parse_errors++;
+        LOG_WARN("Fallback query returned partial results (Bazel exit code 3)");
+    }
     std::vector<std::string> target_labels = SplitLines(targets_output);
 
     LOG_INFO("Fallback: Found " + std::to_string(target_labels.size()) + " total targets to query");
@@ -637,7 +681,12 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseAllT
     query_cmd += " --output=label";
     query_cmd += query_etr_command;
 
-    std::string targets_output = ExecuteBazelCommand(query_cmd);
+    bool partial_success = false;
+    std::string targets_output = ExecuteBazelCommand(query_cmd, &partial_success);
+    if (partial_success) {
+        parse_stats_.parse_errors++;
+        LOG_WARN("Concurrent fallback query returned partial results (Bazel exit code 3)");
+    }
     std::vector<std::string> target_labels = SplitLines(targets_output);
 
     LOG_INFO("Concurrent fallback: Found " + std::to_string(target_labels.size()) + " total targets to query");
@@ -659,7 +708,12 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseAllT
     return targets;
 }
 
-std::string AdvancedBazelQueryParser::ExecuteBazelCommand(const std::string& command) {
+std::string AdvancedBazelQueryParser::ExecuteBazelCommand(const std::string& command,
+                                                          bool* partial_success) {
+    if (partial_success) {
+        *partial_success = false;
+    }
+
     std::string full_command;
     if (!workspace_path.empty()) {
         full_command.reserve(workspace_path.size() + bazel_binary.size() + command.size() + 16);
@@ -674,11 +728,22 @@ std::string AdvancedBazelQueryParser::ExecuteBazelCommand(const std::string& com
     full_command += command;
     LOG_DEBUG("Executing Bazel command: " + full_command);
 
+    const bool is_query = IsQueryCommand(command);
     const int attempts = std::max(0, retry_count_) + 1;
     int last_exit_code = -1;
     for (int attempt = 1; attempt <= attempts; ++attempt) {
         const auto [output, exit_code] = PipeCommandExecutor::executeWithStatus(full_command);
         if (exit_code == 0) {
+            return output;
+        }
+        if (is_query && exit_code == 3) {
+            // Bazel query exit code 3 means partial success: some packages failed
+            // to load, but valid labels have still been printed to stdout.
+            if (partial_success) {
+                *partial_success = true;
+            }
+            LOG_WARN("Bazel query partially succeeded with exit code 3, keeping partial output: " +
+                     command);
             return output;
         }
         last_exit_code = exit_code;

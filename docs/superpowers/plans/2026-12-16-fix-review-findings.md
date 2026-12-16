@@ -403,7 +403,7 @@
         const fs::path root = fs::temp_directory_path() / ("bazel_parser_test_" + std::to_string(stamp));
         fs::create_directories(root);
         { std::ofstream(root / "WORKSPACE") << ""; }
-        AdvancedBazelQueryParser parser(root.string(), "/bin/false", "//...");
+        AdvancedBazelQueryParser parser(root.string(), "/usr/bin/false", "//...");
         auto targets = parser.ParseWorkspace();
         EXPECT_TRUE(targets.empty());
         EXPECT_GT(parser.GetParseStatistics().parse_errors, 0u);

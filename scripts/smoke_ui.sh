@@ -32,7 +32,8 @@ curl -fsS "http://127.0.0.1:${PORT}/api/health" >/tmp/bazel-deps-checker-health.
 cat /tmp/bazel-deps-checker-health.json
 
 echo "[4/5] Checking homepage renders task history panel..."
-curl -fsS "http://127.0.0.1:${PORT}/" | grep -q 'id="task-history-panel"'
+HOMEPAGE="$(curl -fsS "http://127.0.0.1:${PORT}/")"
+grep -q 'id="task-history-panel"' <<<"$HOMEPAGE"
 
 echo "[5/5] Creating and polling one analysis task..."
 TASK_ID="$(

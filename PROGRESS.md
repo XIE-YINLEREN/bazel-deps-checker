@@ -21,7 +21,7 @@
   - Web UI 已增加 Bazel 环境探测与友好提示
   - macOS 上若默认 CommandLineTools SDK 与 `ld` 不兼容，编译/测试/验证脚本需设置 `SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`
 - 当前测试与基准框架：
-  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 228 个用例；支持 `--gtest_filter`）
+  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 229 个用例；支持 `--gtest_filter`）
   - 微基准：`scripts/benchmark_parser.sh`、`scripts/benchmark_graph.sh`、`scripts/benchmark_source_analyzer.sh`（无 Bazel 可跑 synthetic 数据）
   - 端到端：`scripts/smoke_ui.sh`、`scripts/benchmark_cache.sh`（分析任务与 cache 基准依赖 Bazel）
 
@@ -288,10 +288,10 @@
   - 新增 `ShellQuote`，命令执行统一转义，`--target` 范围严格字符校验，移除通配 CORS 头
   - `CycleDetector` 边缘缓存全部加锁，`WebServer` 在退出/析构时 join 后台任务线程
 - 测试与文档：
-  - 新增内嵌 GoogleTest 单元测试套件 `tests/run_tests.sh`，当前 228 个用例全部通过（`0 failed`）
+  - 新增内嵌 GoogleTest 单元测试套件 `tests/run_tests.sh`，当前 229 个用例全部通过（`0 failed`）
   - 修复 benchmark/smoke 脚本 include 路径为 `$ROOT_DIR` 绝对路径，`smoke_ui.sh` 新增首页 `task-history-panel` 检查
   - 同步更新 `README.md`、`PROGRESS.md`、`CHANGELOG.md`
 - 验证结果（macOS，`SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`）：
   - 全量编译 exit 0（仅既有 warning）
-  - `bash tests/run_tests.sh`：228 tests / 228 passed / 0 failed
+  - `bash tests/run_tests.sh`：229 tests / 229 passed / 0 failed
   - Web UI 首页 smoke：`/api/health` 返回 ok，`/` 页面包含 `id="task-history-panel"`

@@ -55,5 +55,5 @@
 
 - Repeatedly validated with full `clang++ -std=c++17 ...` builds
 - Verified local Web UI startup and smoke-checked key user-facing flows
-- Unit test suite (`bash tests/run_tests.sh`) passes 228/228 tests (0 failed)
+- Unit test suite (`bash tests/run_tests.sh`) passes 229/229 tests (0 failed)
 - Web UI homepage smoke check confirms `/api/health` and `task-history-panel` rendering

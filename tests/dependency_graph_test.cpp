@@ -454,6 +454,65 @@ TEST(MultipleCycles, MixedCycleAndAcyclic) {
 }
 
 // ===========================================================================
+// Test Suite: SelfLoopWithinMultiNodeCycle
+// ===========================================================================
+
+TEST(SelfLoopWithinMultiNodeCycle, TwoNodeCycleWithSelfLoop) {
+    // A <-> B plus A -> A
+    auto g = MakeGraph({
+        {"A", {"B", "A"}},
+        {"B", {"A"}},
+    });
+    auto cycles = g.FindCycles();
+    ASSERT_EQ(cycles.size(), 2u);
+    EXPECT_TRUE(CycleContains(cycles, {"A", "B"}));
+    EXPECT_TRUE(CycleContains(cycles, {"A"}));
+
+    // Check path lengths without depending on cycle ordering or node order
+    // inside a cycle: the 2-cycle must have 2 unique nodes, the self-loop 1.
+    size_t two_node_len = 0;
+    size_t self_loop_len = 0;
+    for (const auto& cycle : cycles) {
+        std::unordered_set<std::string> nodes(cycle.begin(), cycle.end());
+        if (nodes == std::unordered_set<std::string>({"A", "B"})) {
+            two_node_len = cycle.size();
+        } else if (nodes == std::unordered_set<std::string>({"A"})) {
+            self_loop_len = cycle.size();
+        }
+    }
+    EXPECT_EQ(two_node_len, 2u);
+    EXPECT_EQ(self_loop_len, 1u);
+}
+
+TEST(SelfLoopWithinMultiNodeCycle, ThreeNodeCycleWithMemberSelfLoop) {
+    // A -> B -> C -> A plus B -> B
+    auto g = MakeGraph({
+        {"A", {"B"}},
+        {"B", {"C", "B"}},
+        {"C", {"A"}},
+    });
+    auto cycles = g.FindCycles();
+    ASSERT_EQ(cycles.size(), 2u);
+    EXPECT_TRUE(CycleContains(cycles, {"A", "B", "C"}));
+    EXPECT_TRUE(CycleContains(cycles, {"B"}));
+
+    // The 3-cycle must have 3 unique nodes (no duplicated start), the
+    // self-loop exactly 1 node.
+    size_t three_node_len = 0;
+    size_t self_loop_len = 0;
+    for (const auto& cycle : cycles) {
+        std::unordered_set<std::string> nodes(cycle.begin(), cycle.end());
+        if (nodes == std::unordered_set<std::string>({"A", "B", "C"})) {
+            three_node_len = cycle.size();
+        } else if (nodes == std::unordered_set<std::string>({"B"})) {
+            self_loop_len = cycle.size();
+        }
+    }
+    EXPECT_EQ(three_node_len, 3u);
+    EXPECT_EQ(self_loop_len, 1u);
+}
+
+// ===========================================================================
 // Test Suite: HasDirectEdge
 // ===========================================================================
 

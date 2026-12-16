@@ -190,8 +190,19 @@ std::vector<std::vector<std::string>> DependencyGraph::FindCycles() const {
                 if (cycle_signatures.insert(signature).second) {
                     cycles.push_back(std::move(cycle));
                 }
-                continue;
             }
+            // A member of the 2-node SCC may also have a self-loop; report it
+            // in addition to the mutual-pair cycle above.
+            for (const auto& member : component) {
+                if (HasDirectEdge(member, member)) {
+                    std::vector<std::string> self_cycle = {member};
+                    const std::string signature = CanonicalizeCycle(self_cycle);
+                    if (cycle_signatures.insert(signature).second) {
+                        cycles.push_back(std::move(self_cycle));
+                    }
+                }
+            }
+            continue;
         }
 
         for (const auto& node : component) {
@@ -224,6 +235,16 @@ void DependencyGraph::FindCyclesDFS(
                 parent[neighbor] = node;
                 FindCyclesDFS(neighbor, color, parent, cycles, cycle_signatures, allowed_nodes);
             } else if (color[neighbor] == 1) {
+                if (neighbor == node) {
+                    // Self-loop: emit a 1-node cycle. The back-trace below
+                    // would otherwise produce an empty path and skip it.
+                    std::vector<std::string> self_cycle = {node};
+                    const std::string signature = CanonicalizeCycle(self_cycle);
+                    if (cycle_signatures.insert(signature).second) {
+                        cycles.push_back(std::move(self_cycle));
+                    }
+                    continue;
+                }
                 std::vector<std::string> cycle;
                 std::string current = node;
 

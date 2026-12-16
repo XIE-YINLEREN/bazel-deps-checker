@@ -228,7 +228,7 @@
         std::string ws = CreateTempWorkspace();
         CommandLineArgs args;
         args.workspace_path = ws;
-        args.bazel_binary = "/bin/true";
+        args.bazel_binary = "/usr/bin/true";
         args.execute_function = ExecuteFunction::BUILD_TIME_ANALYZE;
         args.output_format = OutputFormat::CSV;
         EXPECT_THROW(args.Validate(), std::invalid_argument);
@@ -475,12 +475,12 @@
     }
     ```
   - `tests/command_line_test.cpp` 做以下修改：
-    - `ParseArgs` 在用户参数没有 `-b`/`--bazel_path` 时自动追加 `{"-b", "/bin/true"}`（在 `MakeArgv` 前拼好 vector），保证无 bazel 机器上 `Validate()` 通过。
-    - `ParseBazelPath.SetsBazelBinary` 改为传 `"-b", "/bin/true"` 并断言 `args.bazel_binary == "/bin/true"`；`ShortFlag_SetsBazelBinary` 改为 `"-b", "/bin/echo"` 并断言 `"/bin/echo"`；`DefaultIsBazel` 允许自动追加的 `/bin/true`，或改为显式传 `-b /bin/true` 并断言（删除默认 bazel 断言或改成直接构造 `CommandLineArgs` 检查默认值 `args.bazel_binary == "bazel"`）。
+    - `ParseArgs` 在用户参数没有 `-b`/`--bazel_path` 时自动追加 `{"-b", "/usr/bin/true"}`（在 `MakeArgv` 前拼好 vector），保证无 bazel 机器上 `Validate()` 通过。
+    - `ParseBazelPath.SetsBazelBinary` 改为传 `"-b", "/usr/bin/true"` 并断言 `args.bazel_binary == "/usr/bin/true"`；`ShortFlag_SetsBazelBinary` 改为 `"-b", "/bin/echo"` 并断言 `"/bin/echo"`；`DefaultIsBazel` 允许自动追加的 `/usr/bin/true`，或改为显式传 `-b /usr/bin/true` 并断言（删除默认 bazel 断言或改成直接构造 `CommandLineArgs` 检查默认值 `args.bazel_binary == "bazel"`）。
     - `InvalidOptions.NegativeMaxDepth_ThrowsInvalidArg` 删除（`-1` 已是合法 unlimited；若保留，测试 `--max-depth -2` 但本任务会移除 `--max-depth`，因此直接删除该用例）。
     - 删除整个 `ParseMaxDepth` 测试套件；`PrintHelp.OutputsMaxDepthOption` 改为 `PrintHelp.DoesNotAdvertiseUnsupportedMaxDepthOption` 并断言 `output.find("--max-depth") == npos`。
     - `CombinedFlags.MultipleFlagsTogether` 去掉 `"--max-depth", "5"` 及 `EXPECT_EQ(args.max_depth, 5)`。
-    - 更新 `Validate.ValidBazelWorkspace_Succeeds` 使用 `args.bazel_binary = "/bin/true"`。
+    - 更新 `Validate.ValidBazelWorkspace_Succeeds` 使用 `args.bazel_binary = "/usr/bin/true"`。
 - [ ] **Step 2: 验证 RED**
   - 运行 `SDKROOT=... bash tests/run_tests.sh --gtest_filter='ParserTest.MatchesTargetPattern:Parse*.*:InvalidOptions.*:Validate.*:CombinedFlags.*'`；预期由于 `MatchesTargetPattern` 尚不存在、CLI 选项未接/未移除而失败或编译失败。
 - [ ] **Step 3: Parser 选项与过滤**
@@ -559,7 +559,7 @@
         std::string ws = CreateTempWorkspace();
         CommandLineArgs args;
         args.workspace_path = ws;
-        args.bazel_binary = "/bin/true";
+        args.bazel_binary = "/usr/bin/true";
         args.target_scope = "//foo/...'; rm -rf /";
         EXPECT_THROW(args.Validate(), std::invalid_argument);
         RemoveTempWorkspace(ws);

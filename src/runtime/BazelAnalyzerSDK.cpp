@@ -2,6 +2,7 @@
 
 #include "analysis/BuildTimeAnalyzer.h"
 #include "analysis/CycleDetector.h"
+#include "common/WorkspaceFingerprint.h"
 #include "graph/DependencyGraph.h"
 #include "output/OutputReport.h"
 #include "parser/AdvancedBazelQueryParser.h"
@@ -38,54 +39,6 @@ std::unordered_map<std::string, CachedDependencyContext>& GetDependencyContextCa
 
 std::string BuildDependencyContextKey(const CommandLineArgs& args) {
     return args.workspace_path + '\n' + args.bazel_binary + '\n' + args.target_scope;
-}
-
-std::string BuildWorkspaceFingerprint(const std::string& workspace_path) {
-    namespace fs = std::filesystem;
-
-    fs::path workspace(workspace_path);
-    if (!fs::exists(workspace) || !fs::is_directory(workspace)) {
-        return "missing";
-    }
-
-    uintmax_t file_count = 0;
-    long long latest_write = 0;
-    auto update_from_path = [&](const fs::path& path) {
-        std::error_code ec;
-        const auto time = fs::last_write_time(path, ec);
-        if (ec) {
-            return;
-        }
-        const auto raw = time.time_since_epoch().count();
-        if (raw > latest_write) {
-            latest_write = raw;
-        }
-        ++file_count;
-    };
-
-    for (const auto& name : {"WORKSPACE", "WORKSPACE.bazel", "MODULE.bazel"}) {
-        fs::path path = workspace / name;
-        if (fs::exists(path)) {
-            update_from_path(path);
-        }
-    }
-
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(workspace, ec), end; it != end; it.increment(ec)) {
-        if (ec) {
-            break;
-        }
-        if (!it->is_regular_file()) {
-            continue;
-        }
-
-        const std::string filename = it->path().filename().string();
-        if (filename == "BUILD" || filename == "BUILD.bazel") {
-            update_from_path(it->path());
-        }
-    }
-
-    return std::to_string(file_count) + ":" + std::to_string(latest_write);
 }
 
 }  // namespace
@@ -295,7 +248,7 @@ private:
 
         const auto start = std::chrono::steady_clock::now();
         const std::string cache_key = BuildDependencyContextKey(args);
-        const std::string fingerprint = BuildWorkspaceFingerprint(args.workspace_path);
+        const std::string fingerprint = ComputeWorkspaceFingerprint(args.workspace_path, true);
         {
             std::lock_guard<std::mutex> lock(GetDependencyContextMutex());
             auto& cache = GetDependencyContextCache();

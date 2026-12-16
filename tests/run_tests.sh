@@ -14,10 +14,13 @@ SRCS=(
     "$ROOT_DIR/tests/command_line_test.cpp"
     "$ROOT_DIR/tests/build_time_analyzer_test.cpp"
     "$ROOT_DIR/tests/web_ui_page_test.cpp"
+    "$ROOT_DIR/tests/parser_test.cpp"
+    "$ROOT_DIR/tests/workspace_fingerprint_test.cpp"
 )
 
 LIB_SRCS=(
     "$ROOT_DIR/src/common/cli/CommandLine.cpp"
+    "$ROOT_DIR/src/common/WorkspaceFingerprint.cpp"
     "$ROOT_DIR/src/common/log/logger.cpp"
     "$ROOT_DIR/src/core/analysis/SourceAnalyzer.cpp"
     "$ROOT_DIR/src/core/graph/DependencyGraph.cpp"

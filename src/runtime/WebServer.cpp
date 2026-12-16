@@ -1,5 +1,6 @@
 #include "WebServer.h"
 
+#include "common/WorkspaceFingerprint.h"
 #include "log/logger.h"
 #include "parser/AdvancedBazelQueryParser.h"
 #include "runtime/BazelAnalyzerSDK.h"
@@ -933,7 +934,8 @@ std::string WebServer::BuildCacheKey(const CommandLineArgs& args) const {
        << args.bazel_binary << '\n'
        << args.target_scope << '\n'
        << static_cast<int>(args.execute_function) << '\n'
-       << (args.include_tests ? "1" : "0");
+       << (args.include_tests ? "1" : "0") << '\n'
+       << ComputeWorkspaceFingerprint(args.workspace_path, true);
     return os.str();
 }
 

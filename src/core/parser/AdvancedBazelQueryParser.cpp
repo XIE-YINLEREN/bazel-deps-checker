@@ -1,4 +1,5 @@
 #include "AdvancedBazelQueryParser.h"
+#include "common/WorkspaceFingerprint.h"
 #include "pipe.h"
 #include <filesystem>
 #include <future>
@@ -25,52 +26,6 @@ std::mutex& GetParsedWorkspaceCacheMutex() {
 std::unordered_map<std::string, ParsedWorkspaceCacheEntry>& GetParsedWorkspaceCache() {
     static std::unordered_map<std::string, ParsedWorkspaceCacheEntry> cache;
     return cache;
-}
-
-std::string BuildWorkspaceFingerprint(const std::string& workspace_path) {
-    fs::path workspace(workspace_path);
-    if (!fs::exists(workspace) || !fs::is_directory(workspace)) {
-        return "missing";
-    }
-
-    uintmax_t file_count = 0;
-    long long latest_write = 0;
-    auto update_from_path = [&](const fs::path& path) {
-        std::error_code ec;
-        const auto time = fs::last_write_time(path, ec);
-        if (ec) {
-            return;
-        }
-        const auto raw = time.time_since_epoch().count();
-        if (raw > latest_write) {
-            latest_write = raw;
-        }
-        ++file_count;
-    };
-
-    for (const auto& name : {"WORKSPACE", "WORKSPACE.bazel", "MODULE.bazel"}) {
-        fs::path path = workspace / name;
-        if (fs::exists(path)) {
-            update_from_path(path);
-        }
-    }
-
-    std::error_code ec;
-    for (fs::recursive_directory_iterator it(workspace, ec), end; it != end; it.increment(ec)) {
-        if (ec) {
-            break;
-        }
-        if (!it->is_regular_file()) {
-            continue;
-        }
-
-        const std::string filename = it->path().filename().string();
-        if (filename == "BUILD" || filename == "BUILD.bazel") {
-            update_from_path(it->path());
-        }
-    }
-
-    return std::to_string(file_count) + ":" + std::to_string(latest_write);
 }
 
 std::string BuildParserCacheKey(
@@ -112,7 +67,7 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
 
     std::unordered_map<std::string, BazelTarget> targets;
     const std::string cache_key = BuildParserCacheKey(workspace_path, bazel_binary, target_scope);
-    const std::string fingerprint = BuildWorkspaceFingerprint(workspace_path);
+    const std::string fingerprint = ComputeWorkspaceFingerprint(workspace_path, false);
 
     {
         std::lock_guard<std::mutex> lock(GetParsedWorkspaceCacheMutex());
@@ -210,14 +165,7 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWith
     query += ")' --output=label_kind";
     query += query_etr_command;
 
-    std::string output;
-    try {
-        output = ExecuteBazelCommand(query);
-    } catch (const std::exception& e) {
-        LOG_ERROR("Bazel command failed in comprehensive query: " + std::string(e.what()));
-        parse_stats_.parse_errors++;
-        return targets;
-    }
+    std::string output = ExecuteBazelCommand(query);
 
     if (output.empty()) {
         LOG_WARN("Comprehensive query returned empty output");
@@ -643,7 +591,12 @@ std::string AdvancedBazelQueryParser::ExecuteBazelCommand(const std::string& com
     full_command += command;
     LOG_DEBUG("Executing Bazel command: " + full_command);
 
-    return PipeCommandExecutor::execute(full_command);
+    const auto [output, exit_code] = PipeCommandExecutor::executeWithStatus(full_command);
+    if (exit_code != 0) {
+        throw std::runtime_error("Bazel command failed with exit code " +
+                                 std::to_string(exit_code) + ": " + command);
+    }
+    return output;
 }
 
 std::string AdvancedBazelQueryParser::ExtractRuleType(const std::string& kind_output) {

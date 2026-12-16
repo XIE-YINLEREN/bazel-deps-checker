@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -199,4 +200,75 @@ TEST(OutputReportTest, SettersDoNotCrash) {
     std::vector<CycleAnalysis> empty;
     std::string json = report.RenderCycleReport(empty, OutputFormat::JSON);
     EXPECT_FALSE(json.empty());
+}
+
+// ---------------------------------------------------------------------------
+// Test 11: HTML overview reports the longest cycle length
+// ---------------------------------------------------------------------------
+TEST(OutputReportTest, HtmlShowsLongestCycleLength) {
+    OutputReport report;
+
+    CycleAnalysis short_cycle;
+    short_cycle.cycle = {"//pkg:A", "//pkg:B"};
+    short_cycle.cycle_type = CycleType::DIRECT_CYCLE;
+    short_cycle.contains_test_targets = false;
+    short_cycle.contains_external_deps = false;
+
+    CycleAnalysis long_cycle;
+    long_cycle.cycle = {"//pkg:A", "//pkg:B", "//pkg:C", "//pkg:D"};
+    long_cycle.cycle_type = CycleType::COMPLEX_CYCLE;
+    long_cycle.contains_test_targets = false;
+    long_cycle.contains_external_deps = false;
+
+    const std::string html = report.RenderCycleReport({short_cycle, long_cycle}, OutputFormat::HTML);
+    EXPECT_NE(html.find("<div class=\"label\">最长循环</div>\n        <div class=\"value\">4</div>"),
+              std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// Test 12: JSON escapes control characters as \uXXXX
+// ---------------------------------------------------------------------------
+TEST(OutputReportTest, EscapesControlCharactersInJson) {
+    OutputReport report;
+
+    CycleAnalysis analysis;
+    analysis.cycle = {std::string("//pkg:bad\x01name")};
+    analysis.cycle_type = CycleType::SIMPLE_CYCLE;
+    analysis.contains_test_targets = false;
+    analysis.contains_external_deps = false;
+
+    const std::string json = report.RenderCycleReport({analysis}, OutputFormat::JSON);
+    EXPECT_NE(json.find("\\u0001"), std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// Test 13: Build-time report rejects unsupported formats
+// ---------------------------------------------------------------------------
+TEST(OutputReportTest, BuildTimeRejectsUnsupportedFormats) {
+    OutputReport report;
+    bazel_analyzer::AnalysisResult result;
+
+    EXPECT_THROW(report.RenderBuildTimeReport(result, OutputFormat::CSV), std::invalid_argument);
+    EXPECT_THROW(report.RenderBuildTimeReport(result, OutputFormat::DOT), std::invalid_argument);
+    EXPECT_THROW(report.RenderBuildTimeReport(result, OutputFormat::SARIF), std::invalid_argument);
+}
+
+// ---------------------------------------------------------------------------
+// Test 14: Rendering to a non-stdout stream never emits ANSI escapes
+// ---------------------------------------------------------------------------
+TEST(OutputReportTest, StreamOutputHasNoAnsiEscapes) {
+    OutputReport report;
+
+    CycleAnalysis analysis;
+    analysis.cycle = {"//pkg:A", "//pkg:B"};
+    analysis.cycle_type = CycleType::DIRECT_CYCLE;
+    analysis.contains_test_targets = false;
+    analysis.contains_external_deps = false;
+
+    const std::string cycle_out = report.RenderCycleReport({analysis}, OutputFormat::CONSOLE);
+    EXPECT_EQ(cycle_out.find('\033'), std::string::npos);
+
+    std::vector<RemovableDependency> deps;
+    const std::string deps_out = report.RenderUnusedDependenciesReport(deps, OutputFormat::CONSOLE);
+    EXPECT_EQ(deps_out.find('\033'), std::string::npos);
 }

@@ -652,6 +652,42 @@ TEST(Validate, ValidBazelWorkspace_Succeeds) {
     RemoveTempWorkspace(ws);
 }
 
+TEST(Validate, BuildTimeRejectsCsvFormat) {
+    std::string ws = CreateTempWorkspace();
+    CommandLineArgs args;
+    args.workspace_path = ws;
+    args.bazel_binary = "/bin/true";
+    args.execute_function = ExecuteFunction::BUILD_TIME_ANALYZE;
+    args.output_format = OutputFormat::CSV;
+    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    RemoveTempWorkspace(ws);
+}
+
+TEST(Validate, BuildTimeRejectsDotAndSarifFormats) {
+    std::string ws = CreateTempWorkspace();
+    CommandLineArgs args;
+    args.workspace_path = ws;
+    args.bazel_binary = "/bin/true";
+    args.execute_function = ExecuteFunction::BUILD_TIME_ANALYZE;
+
+    args.output_format = OutputFormat::DOT;
+    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    args.output_format = OutputFormat::SARIF;
+    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    RemoveTempWorkspace(ws);
+}
+
+TEST(Validate, CycleRejectsCsvFormat) {
+    std::string ws = CreateTempWorkspace();
+    CommandLineArgs args;
+    args.workspace_path = ws;
+    args.bazel_binary = "/bin/true";
+    args.execute_function = ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION;
+    args.output_format = OutputFormat::CSV;
+    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    RemoveTempWorkspace(ws);
+}
+
 // ===========================================================================
 // Test Suite: PrintHelp
 // ===========================================================================

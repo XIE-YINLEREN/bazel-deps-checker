@@ -22,6 +22,8 @@ public:
 
     int Run();
 
+    static std::string BuildUiPage();
+
     struct HttpRequest {
         std::string method;
         std::string path;
@@ -192,5 +194,4 @@ private:
 
     static void SignalHandler(int signal);
     static std::string BuildStatusText(int status_code);
-    static std::string BuildUiPage();
 };

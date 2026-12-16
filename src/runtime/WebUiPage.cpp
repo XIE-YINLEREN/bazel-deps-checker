@@ -1476,6 +1476,7 @@ std::string WebServer::BuildUiPage() {
             </div>
           </div>
         </div>
+        <div id="task-history-panel" class="task-history-surface"></div>
       </section>
 
       <section class="panel results-panel">
@@ -2347,7 +2348,7 @@ std::string WebServer::BuildUiPage() {
               <span class="workspace-cluster-label">收藏工作区</span>
               <div class="workspace-chip-row">
               ${favoriteWorkspaces.map((workspace) => `
-                <button class="secondary-button workspace-chip favorite ${workspace === workspaceInputEl.value.trim() ? 'active' : ''}" type="button" data-workspace="${escapeHtml(workspace)}" title="${escapeHtml(workspace)}">★ ${escapeHtml(workspace.split('/').filter(Boolean).pop() || workspace)}</button>
+                <button class="secondary-button workspace-chip favorite favorite-workspace-button ${workspace === workspaceInputEl.value.trim() ? 'active' : ''}" type="button" data-workspace="${escapeHtml(workspace)}" title="${escapeHtml(workspace)}">★ ${escapeHtml(workspace.split('/').filter(Boolean).pop() || workspace)}</button>
               `).join('')}
               </div>
             </div>` : ''}
@@ -2356,7 +2357,7 @@ std::string WebServer::BuildUiPage() {
               <span class="workspace-cluster-label">最近工作区</span>
               <div class="workspace-chip-row">
               ${recentWorkspaces.map((workspace) => `
-                <button class="secondary-button workspace-chip ${workspace === workspaceInputEl.value.trim() ? 'active' : ''}" type="button" data-workspace="${escapeHtml(workspace)}" title="${escapeHtml(workspace)}">${escapeHtml(workspace.split('/').filter(Boolean).pop() || workspace)}</button>
+                <button class="secondary-button workspace-chip recent-workspace-button ${workspace === workspaceInputEl.value.trim() ? 'active' : ''}" type="button" data-workspace="${escapeHtml(workspace)}" title="${escapeHtml(workspace)}">${escapeHtml(workspace.split('/').filter(Boolean).pop() || workspace)}</button>
               `).join('')}
               </div>
             </div>` : ''}

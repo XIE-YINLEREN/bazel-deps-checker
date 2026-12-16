@@ -649,6 +649,22 @@ void CommandLineArgs::Validate() const {
             "Target scope '" + target_scope +
             "' is not valid. Use format '//path/...' or '//path:target'.");
     }
+
+    // Validate mode/format combinations
+    if (execute_function == ExecuteFunction::BUILD_TIME_ANALYZE &&
+        (output_format == OutputFormat::DOT ||
+         output_format == OutputFormat::CSV ||
+         output_format == OutputFormat::SARIF)) {
+        throw std::invalid_argument(
+            "Output format is not supported for build-time analysis. "
+            "Use console, markdown, json, or html.");
+    }
+
+    if (execute_function == ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION &&
+        output_format == OutputFormat::CSV) {
+        throw std::invalid_argument(
+            "Output format 'csv' is not supported for cycle analysis.");
+    }
 }
 
 // ---------------------------------------------------------------------------

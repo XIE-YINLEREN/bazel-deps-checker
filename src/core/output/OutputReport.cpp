@@ -1,12 +1,15 @@
 #include "OutputReport.h"
 
+#include <algorithm>
 #include <ctime>
 #include <array>
+#include <cstdio>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string_view>
 #include <unordered_set>
 #include <utility>
@@ -74,6 +77,28 @@ struct BuildTimePhaseRow {
 
 bool ShouldIncludeSuggestions(bool include_suggestions, const std::vector<std::string>& suggestions) {
     return include_suggestions && !suggestions.empty();
+}
+
+bool IsSupportedBuildTimeFormat(OutputFormat format) {
+    switch (format) {
+        case OutputFormat::CONSOLE:
+        case OutputFormat::MARKDOWN:
+        case OutputFormat::JSON:
+        case OutputFormat::HTML:
+            return true;
+        case OutputFormat::DOT:
+        case OutputFormat::CSV:
+        case OutputFormat::SARIF:
+            return false;
+    }
+    return false;
+}
+
+void ValidateBuildTimeFormat(OutputFormat format) {
+    if (!IsSupportedBuildTimeFormat(format)) {
+        throw std::invalid_argument(
+            "Build-time reports support console, markdown, json, and html formats only");
+    }
 }
 
 std::string CycleTypeToString(CycleType type);
@@ -367,6 +392,7 @@ std::string OutputReport::RenderUnusedDependenciesReport(
 std::string OutputReport::RenderBuildTimeReport(
     const bazel_analyzer::AnalysisResult& result,
     const OutputFormat& format) const {
+    ValidateBuildTimeFormat(format);
     std::ostringstream os;
     GenerateBuildTimeReport(result, format, os);
     return os.str();
@@ -391,6 +417,7 @@ void OutputReport::GenerateUnusedDependenciesReport(
 void OutputReport::GenerateBuildTimeReport(
     const bazel_analyzer::AnalysisResult& result,
     const OutputFormat& format) const {
+    ValidateBuildTimeFormat(format);
     WriteToConfiguredOutput(output_path_, [this, &result, &format](std::ostream& os) {
         GenerateBuildTimeReport(result, format, os);
     });
@@ -450,6 +477,7 @@ void OutputReport::GenerateBuildTimeReport(
     const bazel_analyzer::AnalysisResult& result,
     const OutputFormat& format,
     std::ostream& output_stream) const {
+    ValidateBuildTimeFormat(format);
     DispatchReportByFormat(
         *this,
         result,
@@ -965,7 +993,15 @@ void OutputReport::GenerateCycleHtmlReport(
     os << "    <div class=\"metric-grid\">\n";
     WriteHtmlMetricCard(os, "循环数量", std::to_string(cycles.size()), "danger");
     WriteHtmlMetricCard(os, "可移除依赖", std::to_string(view.total_removable_dependencies), "success");
-    WriteHtmlMetricCard(os, "最长循环", cycles.empty() ? "0" : std::to_string(cycles.front().cycle.size()));
+    const size_t longest_cycle_length = cycles.empty()
+        ? 0
+        : std::max_element(
+              cycles.begin(),
+              cycles.end(),
+              [](const CycleAnalysis& lhs, const CycleAnalysis& rhs) {
+                  return lhs.cycle.size() < rhs.cycle.size();
+              })->cycle.size();
+    WriteHtmlMetricCard(os, "最长循环", std::to_string(longest_cycle_length));
     os << "    </div>\n";
     os << "  </section>\n";
 
@@ -1646,7 +1682,13 @@ std::string OutputReport::EscapeJsonString(const std::string& str) const {
                 result += "\\t";
                 break;
             default:
-                result += c;
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    char escaped[7];
+                    std::snprintf(escaped, sizeof(escaped), "\\u%04x", static_cast<unsigned char>(c));
+                    result += escaped;
+                } else {
+                    result += c;
+                }
                 break;
         }
     }
@@ -1808,7 +1850,9 @@ std::string OutputReport::RenderUnusedDepsCsvReport(
 // --- ANSI color helpers ---
 
 bool OutputReport::IsTerminalOutput(const std::ostream& os) {
-    (void)os;
+    if (&os != &std::cout) {
+        return false;
+    }
 #ifdef _WIN32
     return true; // simplified check
 #else

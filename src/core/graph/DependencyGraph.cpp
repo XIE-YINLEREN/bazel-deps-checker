@@ -240,7 +240,6 @@ void DependencyGraph::FindCyclesDFS(
                     continue;
                 }
                 cycle.push_back(neighbor);
-                cycle.push_back(node);
 
                 std::reverse(cycle.begin(), cycle.end());
                 const std::string signature = CanonicalizeCycle(cycle);

@@ -42,7 +42,7 @@ struct RemovableDependency {
     std::string from_target;                // 来源目标
     std::string to_target;                  // 目标依赖
     std::string reason;                     // 移除原因
-    ConfidenceLevel confidence;             // 置信度
+    ConfidenceLevel confidence{ConfidenceLevel::LOW};  // 置信度
 };
 
 // 目标代码度量结构

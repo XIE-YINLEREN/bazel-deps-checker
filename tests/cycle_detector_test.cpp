@@ -196,6 +196,41 @@ TEST(CycleDetectorTest, SourceAnalyzerStatsRoundTrip) {
     EXPECT_EQ(stats.parsed_file_count, 0u);
 }
 
+TEST(CycleDetectorTest, SelfLoopIsReportedAsDirectCycle) {
+    std::unordered_map<std::string, BazelTarget> targets;
+    targets["A"] = MakeTarget("A", "cc_library", {"A"});
+    DependencyGraph graph(targets);
+    CycleDetector detector(graph, targets, "/tmp/workspace");
+    auto cycles = detector.AnalyzeCycles();
+    ASSERT_EQ(cycles.size(), 1u);
+    EXPECT_EQ(cycles[0].cycle.size(), 1u);
+    EXPECT_EQ(cycles[0].cycle_type, CycleType::DIRECT_CYCLE);
+    // The self-dependency candidate has explicit HIGH confidence; it must not be
+    // downgraded by reason-based confidence calculation.
+    ASSERT_EQ(cycles[0].removable_dependencies.size(), 1u);
+    EXPECT_EQ(cycles[0].removable_dependencies[0].confidence, ConfidenceLevel::HIGH);
+}
+
+TEST(CycleDetectorTest, DependencyLayersPlaceLeavesFirst) {
+    std::unordered_map<std::string, BazelTarget> targets;
+    targets["A"] = MakeTarget("A", "cc_library", {"B", "C"});
+    targets["B"] = MakeTarget("B", "cc_library", {"D"});
+    targets["C"] = MakeTarget("C", "cc_library", {"D"});
+    targets["D"] = MakeTarget("D", "cc_library", {});
+    DependencyGraph graph(targets);
+    CycleDetector detector(graph, targets, "/tmp/workspace");
+    auto layers = detector.ComputeDependencyLayers();
+    ASSERT_EQ(layers.size(), 3u);
+    EXPECT_EQ(layers[0], std::vector<std::string>({"D"}));
+    EXPECT_EQ(layers[1], std::vector<std::string>({"B", "C"}));
+    EXPECT_EQ(layers[2], std::vector<std::string>({"A"}));
+}
+
+TEST(CycleDetectorTest, RemovableDependencyDefaultsToLowConfidence) {
+    RemovableDependency dep;
+    EXPECT_EQ(dep.confidence, ConfidenceLevel::LOW);
+}
+
 // ---------------------------------------------------------------------------
 // Test 10: cc_binary -> cc_library target-level analysis
 // ---------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 #include "CycleDetector.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <iomanip>
 #include <memory>
@@ -33,7 +34,7 @@ std::vector<CycleAnalysis> CycleDetector::AnalyzeCycles() {
     analyses.reserve(cycles.size());
 
     for (const auto& cycle : cycles) {
-        if (cycle.size() >= 2) {
+        if (!cycle.empty()) {
             analyses.push_back(ClassifyCycleCached(cycle));
         }
     }
@@ -381,17 +382,26 @@ std::vector<RemovableDependency> CycleDetector::AnalyzeDependencyAtTargetLevel(
 }
 
 ConfidenceLevel CycleDetector::CalculateConfidence(const RemovableDependency& dep) const {
-    
-    // 根据证据数量和分析层面计算置信度
-    if (dep.reason.find("headers") != std::string::npos) {
+    std::string reason_lower = dep.reason;
+    std::transform(reason_lower.begin(), reason_lower.end(), reason_lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    // 显式给出的置信度（如源码分析结果）优先保留
+    if (dep.confidence == ConfidenceLevel::HIGH) {
         return ConfidenceLevel::HIGH;
     }
-    
+
+    // 根据证据数量和分析层面计算置信度
+    if (reason_lower.find("headers") != std::string::npos) {
+        return ConfidenceLevel::HIGH;
+    }
+
     // Target级别分析通常置信度较低
-    if (dep.reason.find("target") != std::string::npos) {
+    if (reason_lower.find("target") != std::string::npos ||
+        dep.confidence == ConfidenceLevel::MEDIUM) {
         return ConfidenceLevel::MEDIUM;
     }
-    
+
     return ConfidenceLevel::LOW;
 }
 
@@ -508,6 +518,9 @@ void CycleDetector::ApplyAdditionalClassifications(CycleAnalysis& analysis) cons
 }
 
 bool CycleDetector::IsDirectCycle(const std::vector<std::string>& cycle) const {
+    if (cycle.size() == 1) {
+        return graph_.HasDirectEdge(cycle[0], cycle[0]);
+    }
     if (cycle.size() != 2) return false;
     
     const auto& a = cycle[0];
@@ -965,94 +978,80 @@ CycleRiskScore CycleDetector::ComputeCycleRiskScore(const CycleAnalysis& cycle) 
 // ---------------------------------------------------------------------------
 
 std::vector<std::vector<std::string>> CycleDetector::ComputeDependencyLayers() const {
-    // Use topological sorting with level tracking via Kahn's algorithm.
-    // This naturally groups targets into layers where layer 0 has no deps,
-    // layer 1 depends only on layer 0, etc.
-    //
-    // After computing levels, we remove intra-layer edges to guarantee that
-    // targets in the same layer truly have no dependencies between them.
+    // Kahn's algorithm over the dependency direction: layer 0 contains targets
+    // with no in-target dependencies (leaves), and each dependant is placed one
+    // layer above the deepest of its dependencies.
 
     // Collect all target names from the graph.
     const size_t n = targets_.size();
     if (n == 0) return {};
 
-    // Build adjacency and in-degree structures over the target set.
-    std::unordered_map<std::string, int> in_degree;
+    // remaining_deps[name]: number of direct dependencies of name that are in targets_.
+    // reverse_map[dep]: targets in targets_ that directly depend on dep.
+    std::unordered_map<std::string, int> remaining_deps;
     std::unordered_map<std::string, std::vector<std::string>> reverse_map;
-    in_degree.reserve(n);
+    remaining_deps.reserve(n);
     reverse_map.reserve(n);
 
     for (const auto& [name, target] : targets_) {
-        in_degree.emplace(name, 0);
+        (void)target;
+        remaining_deps.emplace(name, 0);
         reverse_map.emplace(name, std::vector<std::string>{});
     }
 
     for (const auto& [name, target] : targets_) {
+        (void)target;
         const auto& deps = graph_.GetDirectDependencies(name);
         for (const auto& dep : deps) {
-            if (in_degree.count(dep)) {
-                ++in_degree[name];
+            if (remaining_deps.count(dep)) {
+                ++remaining_deps[name];
                 reverse_map[dep].push_back(name);
             }
         }
     }
 
-    // BFS by in-degree levels.
     std::queue<std::string> queue;
-    for (const auto& [name, deg] : in_degree) {
-        if (deg == 0) {
-            queue.push(name);
-        }
-    }
-
     std::unordered_map<std::string, int> level;
     level.reserve(n);
     int max_level = 0;
 
+    for (const auto& [name, deg] : remaining_deps) {
+        if (deg == 0) {
+            level[name] = 0;
+            queue.push(name);
+        }
+    }
+
     while (!queue.empty()) {
-        std::string node = std::move(queue.front());
+        std::string dep = std::move(queue.front());
         queue.pop();
 
-        int node_level = level.count(node) ? level[node] : 0;
+        for (const auto& dependent : reverse_map[dep]) {
+            --remaining_deps[dependent];
+            if (remaining_deps[dependent] != 0) {
+                continue;
+            }
 
-        const auto& deps = graph_.GetDirectDependencies(node);
-        for (const auto& dep : deps) {
-            if (!in_degree.count(dep)) continue;
-
-            int new_level = node_level + 1;
-            auto it = level.find(dep);
-            if (it == level.end() || new_level > it->second) {
-                level[dep] = new_level;
-                if (new_level > max_level) {
-                    max_level = new_level;
+            // All direct dependencies of dependent have been processed.
+            int dependent_level = 0;
+            const auto& dep_deps = graph_.GetDirectDependencies(dependent);
+            for (const auto& d : dep_deps) {
+                const auto it = level.find(d);
+                if (it != level.end()) {
+                    dependent_level = std::max(dependent_level, it->second + 1);
                 }
             }
-        }
-
-        // Process nodes that depend on this node (reverse edges).
-        for (const auto& dependent : reverse_map[node]) {
-            --in_degree[dependent];
-            if (in_degree[dependent] == 0) {
-                // Assign level based on the max dependency level + 1.
-                int dep_level = 0;
-                const auto& dep_deps = graph_.GetDirectDependencies(dependent);
-                for (const auto& d : dep_deps) {
-                    if (level.count(d)) {
-                        dep_level = std::max(dep_level, level[d] + 1);
-                    }
-                }
-                level[dependent] = dep_level;
-                if (dep_level > max_level) {
-                    max_level = dep_level;
-                }
-                queue.push(dependent);
+            level[dependent] = dependent_level;
+            if (dependent_level > max_level) {
+                max_level = dependent_level;
             }
+            queue.push(dependent);
         }
     }
 
     // Handle nodes that are in cycles (never reached by Kahn's): they have
     // non-zero in-degree remaining. Assign them to the deepest layer + 1.
-    for (const auto& [name, deg] : in_degree) {
+    for (const auto& [name, deg] : remaining_deps) {
         if (deg > 0 && !level.count(name)) {
             level[name] = max_level + 1;
         }

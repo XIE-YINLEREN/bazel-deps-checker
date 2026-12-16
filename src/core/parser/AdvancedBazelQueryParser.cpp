@@ -1,11 +1,13 @@
 #include "AdvancedBazelQueryParser.h"
 #include "common/WorkspaceFingerprint.h"
 #include "pipe.h"
+#include <algorithm>
 #include <filesystem>
 #include <future>
 #include <mutex>
 #include <functional>
 #include <memory>
+#include <thread>
 #include <vector>
 #include <chrono>
 

@@ -35,6 +35,7 @@ if [ "$1" = "query" ]; then
       printf '%s\n' \
         'cc_library rule //app:lib' \
         'cc_test rule //app:lib_test' \
+        'cc_test rule //app:smoke' \
         'cc_library rule //app:helper_test' \
         'cc_library rule //excluded:pkg' \
         'cc_binary rule //tool:runner'
@@ -73,7 +74,7 @@ TEST(ParserTest, NonZeroBazelExitProducesNoTargetsAndParseErrors) {
     const fs::path root = fs::temp_directory_path() / ("bazel_parser_test_" + std::to_string(stamp));
     fs::create_directories(root);
     { std::ofstream(root / "WORKSPACE") << ""; }
-    AdvancedBazelQueryParser parser(root.string(), "/usr/bin/false", "//...");
+    AdvancedBazelQueryParser parser(root.string(), "/usr/bin/false", "//...", false, {}, 0);
     auto targets = parser.ParseWorkspace();
     EXPECT_TRUE(targets.empty());
     EXPECT_GT(parser.GetParseStatistics().parse_errors, 0u);
@@ -102,6 +103,7 @@ TEST(ParserTest, FilteringExcludesTestsAndExcludePatternsConsistentlyAcrossCache
     EXPECT_EQ(default_targets.count("//tool:runner"), 1u);
     EXPECT_EQ(default_targets.count("//excluded:pkg"), 1u);
     EXPECT_EQ(default_targets.count("//app:lib_test"), 0u);
+    EXPECT_EQ(default_targets.count("//app:smoke"), 0u);
     EXPECT_EQ(default_targets.count("//app:helper_test"), 0u);
 
     // Different include_tests value must not reuse the filtered default cache entry.
@@ -109,6 +111,7 @@ TEST(ParserTest, FilteringExcludesTestsAndExcludePatternsConsistentlyAcrossCache
     const auto test_targets = tests_parser.ParseWorkspace();
     EXPECT_EQ(tests_parser.GetParseStatistics().cache_hits, 0u);
     EXPECT_EQ(test_targets.count("//app:lib_test"), 1u);
+    EXPECT_EQ(test_targets.count("//app:smoke"), 1u);
     EXPECT_EQ(test_targets.count("//app:helper_test"), 1u);
     EXPECT_EQ(test_targets.count("//excluded:pkg"), 1u);
 
@@ -120,7 +123,8 @@ TEST(ParserTest, FilteringExcludesTestsAndExcludePatternsConsistentlyAcrossCache
     EXPECT_EQ(excluded_targets.count("//excluded:pkg"), 0u);
     EXPECT_EQ(excluded_targets.count("//app:lib"), 1u);
     EXPECT_EQ(excluded_targets.count("//app:lib_test"), 1u);
-    EXPECT_EQ(excluded_targets.size(), 4u);
+    EXPECT_EQ(excluded_targets.count("//app:smoke"), 1u);
+    EXPECT_EQ(excluded_targets.size(), 5u);
 
     // Reusing the filtered cache entry must keep the same filtering.
     AdvancedBazelQueryParser excluded_cached_parser(

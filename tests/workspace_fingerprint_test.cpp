@@ -20,7 +20,7 @@ TEST(WorkspaceFingerprintTest, TracksSourcesOnlyWhenRequested) {
     EXPECT_EQ(build_only_1, ComputeWorkspaceFingerprint(root.string(), false));
     EXPECT_EQ(with_sources_1, ComputeWorkspaceFingerprint(root.string(), true));
 
-    { std::ofstream(root / "src" / "a.cc") << "int a() { return 2; }\n"; }
+    { std::ofstream(root / "src" / "a.cc") << "int a() { return 42; }\n"; }
     EXPECT_EQ(build_only_1, ComputeWorkspaceFingerprint(root.string(), false));
     EXPECT_NE(with_sources_1, ComputeWorkspaceFingerprint(root.string(), true));
 

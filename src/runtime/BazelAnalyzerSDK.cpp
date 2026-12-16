@@ -7,7 +7,6 @@
 #include "output/OutputReport.h"
 #include "parser/AdvancedBazelQueryParser.h"
 
-#include <filesystem>
 #include <chrono>
 #include <mutex>
 #include <memory>

@@ -148,14 +148,8 @@ json BuildWorkspaceWatchState(const std::string& workspace_path) {
         };
     }
 
-    std::uint64_t fingerprint_value = 1469598103934665603ULL;
     std::uint64_t latest_write = 0;
     size_t tracked_file_count = 0;
-
-    auto mix_hash = [&](std::uint64_t value) {
-        fingerprint_value ^= value;
-        fingerprint_value *= 1099511628211ULL;
-    };
 
     for (fs::recursive_directory_iterator it(workspace, error_code), end; it != end; it.increment(error_code)) {
         if (error_code) {
@@ -169,19 +163,15 @@ json BuildWorkspaceWatchState(const std::string& workspace_path) {
         }
         ++tracked_file_count;
         std::error_code stat_error;
-        const auto file_size = fs::file_size(it->path(), stat_error);
         const auto write_time = fs::last_write_time(it->path(), stat_error);
         const std::uint64_t write_raw = stat_error ? 0ULL : static_cast<std::uint64_t>(write_time.time_since_epoch().count());
         latest_write = std::max(latest_write, write_raw);
-        mix_hash(static_cast<std::uint64_t>(std::hash<std::string>{}(it->path().string())));
-        mix_hash(static_cast<std::uint64_t>(file_size));
-        mix_hash(write_raw);
     }
 
     return json{
         {"ok", true},
         {"watchable", tracked_file_count > 0},
-        {"fingerprint", std::to_string(fingerprint_value)},
+        {"fingerprint", ComputeWorkspaceFingerprint(workspace_path, true)},
         {"tracked_file_count", tracked_file_count},
         {"latest_write", latest_write},
         {"summary", tracked_file_count > 0 ? "已生成工作区监听指纹" : "未发现可监听文件"},

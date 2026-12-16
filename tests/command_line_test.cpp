@@ -102,6 +102,21 @@ void RemoveTempWorkspace(const std::string& path) {
     (void)system(rm_cmd.c_str());
 }
 
+// Expect that Validate() throws std::invalid_argument containing `substr`.
+void ExpectValidateThrowsWithMessage(const CommandLineArgs& args,
+                                     const std::string& substr) {
+    try {
+        args.Validate();
+        FAIL() << "Expected Validate() to throw std::invalid_argument containing \""
+               << substr << "\"";
+    } catch (const std::invalid_argument& e) {
+        const std::string msg = e.what();
+        EXPECT_NE(msg.find(substr), std::string::npos)
+            << "Expected substring \"" << substr
+            << "\" in exception message: \"" << msg << "\"";
+    }
+}
+
 }  // namespace
 
 // ===========================================================================
@@ -656,10 +671,11 @@ TEST(Validate, BuildTimeRejectsCsvFormat) {
     std::string ws = CreateTempWorkspace();
     CommandLineArgs args;
     args.workspace_path = ws;
-    args.bazel_binary = "/bin/true";
+    args.bazel_binary = "/usr/bin/true";
     args.execute_function = ExecuteFunction::BUILD_TIME_ANALYZE;
     args.output_format = OutputFormat::CSV;
-    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    ExpectValidateThrowsWithMessage(
+        args, "Output format is not supported for build-time analysis");
     RemoveTempWorkspace(ws);
 }
 
@@ -667,13 +683,15 @@ TEST(Validate, BuildTimeRejectsDotAndSarifFormats) {
     std::string ws = CreateTempWorkspace();
     CommandLineArgs args;
     args.workspace_path = ws;
-    args.bazel_binary = "/bin/true";
+    args.bazel_binary = "/usr/bin/true";
     args.execute_function = ExecuteFunction::BUILD_TIME_ANALYZE;
 
     args.output_format = OutputFormat::DOT;
-    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    ExpectValidateThrowsWithMessage(
+        args, "Output format is not supported for build-time analysis");
     args.output_format = OutputFormat::SARIF;
-    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    ExpectValidateThrowsWithMessage(
+        args, "Output format is not supported for build-time analysis");
     RemoveTempWorkspace(ws);
 }
 
@@ -681,10 +699,11 @@ TEST(Validate, CycleRejectsCsvFormat) {
     std::string ws = CreateTempWorkspace();
     CommandLineArgs args;
     args.workspace_path = ws;
-    args.bazel_binary = "/bin/true";
+    args.bazel_binary = "/usr/bin/true";
     args.execute_function = ExecuteFunction::CYCLIC_DEPENDENCY_DETECTION;
     args.output_format = OutputFormat::CSV;
-    EXPECT_THROW(args.Validate(), std::invalid_argument);
+    ExpectValidateThrowsWithMessage(
+        args, "Output format 'csv' is not supported for cycle analysis");
     RemoveTempWorkspace(ws);
 }
 

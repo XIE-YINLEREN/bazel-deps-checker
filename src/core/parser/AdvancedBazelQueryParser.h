@@ -30,9 +30,14 @@ class AdvancedBazelQueryParser {
 public:
     AdvancedBazelQueryParser(const std::string& workspace_path,
                            const std::string& bazel_binary = "bazel",
-                           const std::string& target_scope = "//...");
+                           const std::string& target_scope = "//...",
+                           bool include_tests = false,
+                           const std::vector<std::string>& exclude_patterns = {},
+                           int retry_count = 3);
 
     [[nodiscard]] std::unordered_map<std::string, BazelTarget> ParseWorkspace();
+    [[nodiscard]] static bool MatchesTargetPattern(const std::string& label,
+                                                   const std::string& pattern);
     static void ClearWorkspaceCache();
     [[nodiscard]] static size_t GetWorkspaceCacheSize();
 
@@ -49,6 +54,9 @@ public:
     std::string target_scope;
     std::string original_dir;
     std::string query_etr_command;
+    bool include_tests_;
+    std::vector<std::string> exclude_patterns_;
+    int retry_count_;
     
     // 查询策略
     enum class QueryStrategy {
@@ -82,6 +90,7 @@ public:
 
     // 解析单个目标
     [[nodiscard]] BazelTarget ParseTargetFromLabelKind(const std::string& line);
+    void FilterTargets(std::unordered_map<std::string, BazelTarget>& targets) const;
 
     // 转换Bazel标签为实际文件路径
     [[nodiscard]] std::string ConvertBazelLabelToPath(const std::string& bazel_label);

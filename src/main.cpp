@@ -3,13 +3,45 @@
 #include "runtime/BazelAnalyzerSDK.h"
 #include "runtime/WebServer.h"
 
+#include <cctype>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 #include <utility>
+
+namespace {
+
+LogLevel ParseLogLevel(const std::string& value) {
+    std::string upper;
+    upper.reserve(value.size());
+    for (unsigned char ch : value) {
+        upper.push_back(static_cast<char>(std::toupper(ch)));
+    }
+    if (upper == "TRACE") return LogLevel::TRACE;
+    if (upper == "DEBUG") return LogLevel::DEBUG;
+    if (upper == "INFO") return LogLevel::INFO;
+    if (upper == "WARN") return LogLevel::WARN;
+    if (upper == "ERROR") return LogLevel::ERROR;
+    if (upper == "FATAL") return LogLevel::FATAL;
+    if (upper == "OFF") return LogLevel::OFF;
+    throw std::invalid_argument("Invalid log level: " + value);
+}
+
+}  // namespace
 
 int main(int argc, char* argv[]) {
     try {
         CommandLineArgs args = CommandLineArgs::Parse(argc, argv);
-        Logger::getInstance().setLogLevel(args.verbose ? LogLevel::DEBUG : LogLevel::WARN);
+
+        LogLevel log_level = ParseLogLevel(args.log_level);
+        if (args.verbose && static_cast<int>(log_level) > static_cast<int>(LogLevel::DEBUG)) {
+            log_level = LogLevel::DEBUG;
+        }
+        if (args.quiet) {
+            log_level = LogLevel::ERROR;
+        }
+        Logger::getInstance().setLogLevel(log_level);
+        Logger::getInstance().setConsoleLogLevel(log_level);
 
         if (args.ui_mode) {
             WebServer server(std::move(args));

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <sstream>
 #include <stdexcept>
@@ -38,6 +39,14 @@ void FreeArgv(std::vector<char*>& argv) {
 CommandLineArgs ParseArgs(const std::vector<std::string>& args) {
     std::vector<std::string> all = {"prog"};
     all.insert(all.end(), args.begin(), args.end());
+    const bool has_bazel_binary = std::any_of(args.begin(), args.end(), [](const std::string& arg) {
+        return arg == "-b" || arg == "--bazel_path";
+    });
+    if (!has_bazel_binary) {
+        // Keep CLI parsing tests runnable on hosts without Bazel installed.
+        all.push_back("-b");
+        all.push_back("/usr/bin/true");
+    }
 
     auto argv = MakeArgv(all);
     int argc = static_cast<int>(argv.size());
@@ -329,28 +338,35 @@ TEST(ParseExclude, ShortFlag_SetsExcludePattern) {
 }
 
 // ===========================================================================
-// Test Suite: ParseMaxDepth
+// Test Suite: ParseRetryCount
 // ===========================================================================
 
-TEST(ParseMaxDepth, SetsMaxDepth) {
+TEST(ParseRetryCount, LongFlag_SetsRetryCount) {
     std::string ws = CreateTempWorkspace();
-    auto args = ParseArgs({"-w", ws, "--max-depth", "5"});
-    EXPECT_EQ(args.max_depth, 5);
+    auto args = ParseArgs({"-w", ws, "--retry-count", "5"});
+    EXPECT_EQ(args.retry_count, 5);
     RemoveTempWorkspace(ws);
 }
 
-TEST(ParseMaxDepth, ZeroIsValid) {
+TEST(ParseRetryCount, DefaultIsThree) {
+    CommandLineArgs args;
+    EXPECT_EQ(args.retry_count, 3);
+}
+
+// ===========================================================================
+// Test Suite: ParseLogLevel
+// ===========================================================================
+
+TEST(ParseLogLevel, LongFlag_SetsLogLevel) {
     std::string ws = CreateTempWorkspace();
-    auto args = ParseArgs({"-w", ws, "--max-depth", "0"});
-    EXPECT_EQ(args.max_depth, 0);
+    auto args = ParseArgs({"-w", ws, "--log-level", "debug"});
+    EXPECT_EQ(args.log_level, "debug");
     RemoveTempWorkspace(ws);
 }
 
-TEST(ParseMaxDepth, DefaultIsUnlimited) {
-    std::string ws = CreateTempWorkspace();
-    auto args = ParseArgs({"-w", ws});
-    EXPECT_EQ(args.max_depth, -1);
-    RemoveTempWorkspace(ws);
+TEST(ParseLogLevel, DefaultIsWarn) {
+    CommandLineArgs args;
+    EXPECT_EQ(args.log_level, "WARN");
 }
 
 // ===========================================================================
@@ -432,23 +448,21 @@ TEST(ParseOutput, ShortFlag_SetsOutputPath) {
 
 TEST(ParseBazelPath, SetsBazelBinary) {
     std::string ws = CreateTempWorkspace();
-    auto args = ParseArgs({"-w", ws, "--bazel_path", "/usr/local/bin/bazel"});
-    EXPECT_EQ(args.bazel_binary, "/usr/local/bin/bazel");
+    auto args = ParseArgs({"-w", ws, "--bazel_path", "/usr/bin/true"});
+    EXPECT_EQ(args.bazel_binary, "/usr/bin/true");
     RemoveTempWorkspace(ws);
 }
 
 TEST(ParseBazelPath, ShortFlag_SetsBazelBinary) {
     std::string ws = CreateTempWorkspace();
-    auto args = ParseArgs({"-w", ws, "-b", "bazelisk"});
-    EXPECT_EQ(args.bazel_binary, "bazelisk");
+    auto args = ParseArgs({"-w", ws, "-b", "/bin/echo"});
+    EXPECT_EQ(args.bazel_binary, "/bin/echo");
     RemoveTempWorkspace(ws);
 }
 
 TEST(ParseBazelPath, DefaultIsBazel) {
-    std::string ws = CreateTempWorkspace();
-    auto args = ParseArgs({"-w", ws});
+    CommandLineArgs args;
     EXPECT_EQ(args.bazel_binary, "bazel");
-    RemoveTempWorkspace(ws);
 }
 
 // ===========================================================================
@@ -481,12 +495,6 @@ TEST(InvalidOptions, MissingTargetValue_ThrowsInvalidArg) {
     RemoveTempWorkspace(ws);
 }
 
-TEST(InvalidOptions, MissingMaxDepthValue_ThrowsInvalidArg) {
-    std::string ws = CreateTempWorkspace();
-    ExpectThrowsInvalidArg({"-w", ws, "--max-depth"}, "Missing value");
-    RemoveTempWorkspace(ws);
-}
-
 TEST(InvalidOptions, MissingExcludeValue_ThrowsInvalidArg) {
     std::string ws = CreateTempWorkspace();
     ExpectThrowsInvalidArg({"-w", ws, "--exclude"}, "Missing value");
@@ -497,15 +505,21 @@ TEST(InvalidOptions, MissingPortValue_ThrowsInvalidArg) {
     ExpectThrowsInvalidArg({"--ui", "--port"}, "Missing value");
 }
 
-TEST(InvalidOptions, InvalidMaxDepthNotNumber_ThrowsInvalidArg) {
+TEST(InvalidOptions, NegativeRetryCount_ThrowsInvalidArg) {
     std::string ws = CreateTempWorkspace();
-    ExpectThrowsInvalidArg({"-w", ws, "--max-depth", "abc"}, "Invalid max-depth");
+    ExpectThrowsInvalidArg({"-w", ws, "--retry-count", "-1"}, "retry-count must be >= 0");
     RemoveTempWorkspace(ws);
 }
 
-TEST(InvalidOptions, NegativeMaxDepth_ThrowsInvalidArg) {
+TEST(InvalidOptions, RemovedMaxDepthOption_ThrowsUnknownOption) {
     std::string ws = CreateTempWorkspace();
-    ExpectThrowsInvalidArg({"-w", ws, "--max-depth", "-1"}, "max-depth must be >= 0");
+    ExpectThrowsInvalidArg({"-w", ws, "--max-depth", "5"}, "Unknown option");
+    RemoveTempWorkspace(ws);
+}
+
+TEST(InvalidOptions, RemovedCacheDirOption_ThrowsUnknownOption) {
+    std::string ws = CreateTempWorkspace();
+    ExpectThrowsInvalidArg({"-w", ws, "--cache-dir", "/tmp/cache"}, "Unknown option");
     RemoveTempWorkspace(ws);
 }
 
@@ -663,6 +677,7 @@ TEST(Validate, ValidBazelWorkspace_Succeeds) {
     std::string ws = CreateTempWorkspace();
     CommandLineArgs args;
     args.workspace_path = ws;
+    args.bazel_binary = "/usr/bin/true";
     EXPECT_NO_THROW(args.Validate());
     RemoveTempWorkspace(ws);
 }
@@ -778,11 +793,28 @@ TEST(PrintHelp, OutputsExcludeOption) {
     EXPECT_NE(output.find("--exclude"), std::string::npos);
 }
 
-TEST(PrintHelp, OutputsMaxDepthOption) {
+TEST(PrintHelp, DoesNotAdvertiseUnsupportedMaxDepthOption) {
     std::ostringstream oss;
     CommandLineArgs::PrintHelp(oss);
     std::string output = oss.str();
-    EXPECT_NE(output.find("--max-depth"), std::string::npos);
+    EXPECT_EQ(output.find("--max-depth"), std::string::npos);
+}
+
+TEST(PrintHelp, DoesNotAdvertiseUnsupportedCacheDirOption) {
+    std::ostringstream oss;
+    CommandLineArgs::PrintHelp(oss);
+    std::string output = oss.str();
+    EXPECT_EQ(output.find("--cache-dir"), std::string::npos);
+}
+
+TEST(PrintCompletion, DoesNotAdvertiseRemovedOptions) {
+    for (const char* shell : {"bash", "zsh", "fish"}) {
+        std::ostringstream oss;
+        CommandLineArgs::PrintCompletion(oss, shell);
+        const std::string output = oss.str();
+        EXPECT_EQ(output.find("--max-depth"), std::string::npos) << shell;
+        EXPECT_EQ(output.find("--cache-dir"), std::string::npos) << shell;
+    }
 }
 
 TEST(PrintHelp, OutputsTestsOption) {
@@ -840,7 +872,6 @@ TEST(CombinedFlags, MultipleFlagsTogether) {
         "-f", "json",
         "--target", "//foo:bar",
         "--exclude", "//third_party/...",
-        "--max-depth", "5",
         "-t",
         "-o", "report.json",
     });
@@ -852,7 +883,6 @@ TEST(CombinedFlags, MultipleFlagsTogether) {
     EXPECT_EQ(args.target_scope, "//foo:bar");
     ASSERT_EQ(args.exclude_patterns.size(), 1u);
     EXPECT_EQ(args.exclude_patterns[0], "//third_party/...");
-    EXPECT_EQ(args.max_depth, 5);
     EXPECT_TRUE(args.include_tests);
     EXPECT_EQ(args.output_path, "report.json");
 

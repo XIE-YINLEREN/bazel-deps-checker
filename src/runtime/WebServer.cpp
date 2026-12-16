@@ -925,7 +925,11 @@ std::string WebServer::BuildCacheKey(const CommandLineArgs& args) const {
        << args.target_scope << '\n'
        << static_cast<int>(args.execute_function) << '\n'
        << (args.include_tests ? "1" : "0") << '\n'
-       << ComputeWorkspaceFingerprint(args.workspace_path, true);
+       << args.exclude_patterns.size() << '\n';
+    for (const auto& pattern : args.exclude_patterns) {
+        os << pattern << '\n';
+    }
+    os << ComputeWorkspaceFingerprint(args.workspace_path, true);
     return os.str();
 }
 

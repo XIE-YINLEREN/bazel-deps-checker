@@ -137,16 +137,6 @@ CommandLineArgs CommandLineArgs::Parse(int argc, char* argv[]) {
             args.target_scope = RequireValue(argc, argv, index, option);
         } else if (option == "--exclude" || option == "-e") {
             args.exclude_patterns.push_back(RequireValue(argc, argv, index, option));
-        } else if (option == "--max-depth") {
-            const std::string depth_str = RequireValue(argc, argv, index, option);
-            try {
-                args.max_depth = std::stoi(depth_str);
-            } catch (const std::exception&) {
-                throw std::invalid_argument("Invalid max-depth: " + depth_str);
-            }
-            if (args.max_depth < -1) {
-                throw std::invalid_argument("max-depth must be >= -1");
-            }
         } else if (option == "--output" || option == "-o") {
             args.output_path = RequireValue(argc, argv, index, option);
         } else if (option == "--format" || option == "-f") {
@@ -181,8 +171,6 @@ CommandLineArgs CommandLineArgs::Parse(int argc, char* argv[]) {
             if (args.retry_count < 0) {
                 throw std::invalid_argument("retry-count must be >= 0");
             }
-        } else if (option == "--cache-dir") {
-            args.cache_dir = RequireValue(argc, argv, index, option);
         } else if (option == "--log-level") {
             args.log_level = RequireValue(argc, argv, index, option);
         } else if (option == "--help" || option == "-h") {
@@ -224,10 +212,10 @@ _bazel_deps_checker_completions() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    opts="-w --workspace -b --bazel_path --target -e --exclude --max-depth \
+    opts="-w --workspace -b --bazel_path --target -e --exclude \
 -u --unused -t --tests -T --time -o --output -f --format --ui --port \
 -v --verbose -q --quiet -h --help -V --version --config -c --dry-run \
---completion --retry-count --cache-dir --log-level"
+--completion --retry-count --log-level"
 
     # Options that require a value
     case "${prev}" in
@@ -244,14 +232,14 @@ _bazel_deps_checker_completions() {
             return 0
             ;;
         --log-level)
-            COMPREPLY=($(compgen -W "DEBUG INFO WARN ERROR" -- "${cur}"))
+            COMPREPLY=($(compgen -W "TRACE DEBUG INFO WARN ERROR FATAL OFF" -- "${cur}"))
             return 0
             ;;
         --completion)
             COMPREPLY=($(compgen -W "bash zsh fish" -- "${cur}"))
             return 0
             ;;
-        -c|--config|-o|--output|--cache-dir)
+        -c|--config|-o|--output)
             COMPREPLY=($(compgen -f -- "${cur}"))
             return 0
             ;;
@@ -273,7 +261,6 @@ _bazel_deps_checker() {
         {-b,--bazel_path}'[Bazel executable path]:path:_command_names'
         '--target[Bazel target/package scope]:scope:'
         {-e,--exclude}'[Exclude target patterns]:pattern:'
-        '--max-depth[Maximum dependency depth]:depth:'
         {-u,--unused}'[Analyze unused dependencies]'
         {-t,--tests}'[Include test targets]'
         {-T,--time}'[Analyze build time]'
@@ -289,8 +276,7 @@ _bazel_deps_checker() {
         '--dry-run[Show what would be analyzed]'
         '--completion[Generate shell completion]:shell:(bash zsh fish)'
         '--retry-count[Retry count for bazel queries]:count:'
-        '--cache-dir[Cache directory]:dir:_directories'
-        '--log-level[Log level]:level:(DEBUG INFO WARN ERROR)'
+        '--log-level[Log level]:level:(TRACE DEBUG INFO WARN ERROR FATAL OFF)'
     )
 
     _arguments -s -S : $opts
@@ -305,7 +291,6 @@ complete -c bazel-deps-checker -s w -l workspace -d 'Bazel workspace path' -r
 complete -c bazel-deps-checker -s b -l bazel_path -d 'Bazel executable path' -r
 complete -c bazel-deps-checker -l target -d 'Bazel target/package scope' -r
 complete -c bazel-deps-checker -s e -l exclude -d 'Exclude target patterns' -r
-complete -c bazel-deps-checker -l max-depth -d 'Maximum dependency depth' -r
 complete -c bazel-deps-checker -s u -l unused -d 'Analyze unused dependencies'
 complete -c bazel-deps-checker -s t -l tests -d 'Include test targets'
 complete -c bazel-deps-checker -s T -l time -d 'Analyze build time'
@@ -321,8 +306,7 @@ complete -c bazel-deps-checker -s c -l config -d 'Config file path' -r
 complete -c bazel-deps-checker -l dry-run -d 'Show what would be analyzed'
 complete -c bazel-deps-checker -l completion -d 'Shell completion' -r -a 'bash zsh fish'
 complete -c bazel-deps-checker -l retry-count -d 'Retry count for bazel queries' -r
-complete -c bazel-deps-checker -l cache-dir -d 'Cache directory' -r
-complete -c bazel-deps-checker -l log-level -d 'Log level' -r -a 'DEBUG INFO WARN ERROR'
+complete -c bazel-deps-checker -l log-level -d 'Log level' -r -a 'TRACE DEBUG INFO WARN ERROR FATAL OFF'
 )";
     } else {
         throw std::invalid_argument(
@@ -369,17 +353,11 @@ CommandLineArgs CommandLineArgs::LoadFromConfig(const std::string& config_path) 
     val = ExtractJsonString(json, "output_format");
     if (!val.empty()) args.output_format = ParseOutputFormat(val);
 
-    val = ExtractJsonString(json, "cache_dir");
-    if (!val.empty()) args.cache_dir = val;
-
     val = ExtractJsonString(json, "log_level");
     if (!val.empty()) args.log_level = val;
 
     int ival = ExtractJsonInt(json, "port");
     if (ival != 0) args.port = ival;
-
-    ival = ExtractJsonInt(json, "max_depth");
-    if (ival != 0) args.max_depth = ival;
 
     ival = ExtractJsonInt(json, "retry_count");
     if (ival != 0) args.retry_count = ival;
@@ -449,7 +427,6 @@ void CommandLineArgs::PrintDryRunInfo(std::ostream& os) const {
     os << "Analysis mode: " << ModeToString(execute_function) << "\n";
     os << "Output format: " << FormatToString(output_format) << "\n";
     os << "Include tests: " << (include_tests ? "yes" : "no") << "\n";
-    os << "Max depth:     " << (max_depth < 0 ? "unlimited" : std::to_string(max_depth)) << "\n";
     os << "Bazel binary:  " << bazel_binary << "\n";
 
     // Estimate targets
@@ -496,18 +473,16 @@ void CommandLineArgs::PrintHelp(std::ostream& os) {
     os << "  -b, --bazel_path PATH     Bazel executable path (default: bazel)\n";
     os << "      --target SCOPE        Bazel target/package scope (default: //...)\n";
     os << "  -e, --exclude PATTERN     Exclude target pattern (may be repeated)\n";
-    os << "      --max-depth DEPTH     Maximum dependency depth (-1 = unlimited)\n";
     os << "  -u, --unused              Analyze unused dependencies\n";
-    os << "  -t, --tests               Include test targets in analysis\n";
+    os << "  -t, --tests               Include test targets in analysis (excluded by default)\n";
     os << "  -T, --time                Analyze build time\n";
     os << "  -o, --output FILE         Output file path\n";
     os << "  -f, --format FORMAT       Output format: console, markdown, json, html, dot, csv\n";
     os << "      --ui                  Start local web UI server\n";
     os << "      --port PORT           Web UI port (default: 8080)\n";
     os << "  -c, --config PATH         Path to config file (default: auto-detect .bazel-analyzer.json)\n";
-    os << "      --cache-dir DIR       Cache directory (default: .bazel-analyzer/cache)\n";
     os << "      --retry-count N       Retry count for bazel queries (default: 3)\n";
-    os << "      --log-level LEVEL     Log level: DEBUG, INFO, WARN, ERROR (default: WARN)\n";
+    os << "      --log-level LEVEL     Log level: TRACE, DEBUG, INFO, WARN, ERROR, FATAL, OFF (default: WARN)\n";
     os << "      --dry-run             Show what would be analyzed without running\n";
     os << "      --completion SHELL    Generate shell completion (bash|zsh|fish)\n";
     os << "  -v, --verbose             Enable verbose logging\n";

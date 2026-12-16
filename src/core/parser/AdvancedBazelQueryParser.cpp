@@ -31,8 +31,18 @@ std::unordered_map<std::string, ParsedWorkspaceCacheEntry>& GetParsedWorkspaceCa
 std::string BuildParserCacheKey(
     const std::string& workspace_path,
     const std::string& bazel_binary,
-    const std::string& target_scope) {
-    return workspace_path + '\n' + bazel_binary + '\n' + target_scope;
+    const std::string& target_scope,
+    bool include_tests,
+    const std::vector<std::string>& exclude_patterns,
+    int retry_count) {
+    std::string key = workspace_path + '\n' + bazel_binary + '\n' + target_scope + '\n' +
+                      (include_tests ? "1" : "0") + '\n' + std::to_string(retry_count) + '\n' +
+                      std::to_string(exclude_patterns.size());
+    for (const auto& pattern : exclude_patterns) {
+        key += '\n';
+        key += pattern;
+    }
+    return key;
 }
 
 }  // namespace
@@ -56,17 +66,85 @@ void AdvancedBazelQueryParser::ResetParseStatistics() {
 }
 
 AdvancedBazelQueryParser::AdvancedBazelQueryParser(
-    const std::string& workspace_path, const std::string& bazel_binary, const std::string& target_scope)
-    : workspace_path(workspace_path), bazel_binary(bazel_binary), target_scope(target_scope.empty() ? "//..." : target_scope) {
+    const std::string& workspace_path,
+    const std::string& bazel_binary,
+    const std::string& target_scope,
+    bool include_tests,
+    const std::vector<std::string>& exclude_patterns,
+    int retry_count)
+    : workspace_path(workspace_path),
+      bazel_binary(bazel_binary),
+      target_scope(target_scope.empty() ? "//..." : target_scope),
+      include_tests_(include_tests),
+      exclude_patterns_(exclude_patterns),
+      retry_count_(retry_count) {
     original_dir = fs::current_path().string();
     query_etr_command = " --keep_going --incompatible_disallow_empty_glob=false ";
+}
+
+bool AdvancedBazelQueryParser::MatchesTargetPattern(const std::string& label,
+                                                     const std::string& pattern) {
+    if (pattern == "//...") {
+        return label.rfind("//", 0) == 0;
+    }
+
+    const std::string recursive_suffix = "/...";
+    if (pattern.size() > recursive_suffix.size() &&
+        pattern.compare(pattern.size() - recursive_suffix.size(),
+                        recursive_suffix.size(), recursive_suffix) == 0) {
+        const std::string prefix = pattern.substr(0, pattern.size() - recursive_suffix.size());
+        if (label == prefix) {
+            return true;
+        }
+        return label.rfind(prefix + "/", 0) == 0 ||
+               label.rfind(prefix + ":", 0) == 0;
+    }
+
+    const std::string package_wildcard = ":*";
+    const size_t wildcard_pos = pattern.find(package_wildcard);
+    if (wildcard_pos != std::string::npos) {
+        const std::string prefix = pattern.substr(0, wildcard_pos);
+        return label.rfind(prefix + ":", 0) == 0;
+    }
+
+    return label == pattern;
+}
+
+void AdvancedBazelQueryParser::FilterTargets(
+    std::unordered_map<std::string, BazelTarget>& targets) const {
+    for (auto it = targets.begin(); it != targets.end();) {
+        const BazelTarget& target = it->second;
+        bool should_remove = false;
+        if (!include_tests_) {
+            const bool is_test_rule = target.rule_type.find("test") != std::string::npos;
+            const bool is_test_name = target.name.size() >= 5 &&
+                target.name.compare(target.name.size() - 5, 5, "_test") == 0;
+            if (is_test_rule || is_test_name) {
+                should_remove = true;
+            }
+        }
+        if (!should_remove) {
+            for (const auto& pattern : exclude_patterns_) {
+                if (MatchesTargetPattern(target.full_label, pattern)) {
+                    should_remove = true;
+                    break;
+                }
+            }
+        }
+        if (should_remove) {
+            it = targets.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWorkspace() {
     const auto start_time = std::chrono::high_resolution_clock::now();
 
     std::unordered_map<std::string, BazelTarget> targets;
-    const std::string cache_key = BuildParserCacheKey(workspace_path, bazel_binary, target_scope);
+    const std::string cache_key = BuildParserCacheKey(
+        workspace_path, bazel_binary, target_scope, include_tests_, exclude_patterns_, retry_count_);
     const std::string fingerprint = ComputeWorkspaceFingerprint(workspace_path, false);
 
     {
@@ -76,7 +154,9 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
         if (it != cache.end() && it->second.fingerprint == fingerprint && it->second.targets) {
             LOG_INFO("Reusing cached parsed workspace targets");
             parse_stats_.cache_hits++;
-            return *it->second.targets;
+            auto cached_targets = *it->second.targets;
+            FilterTargets(cached_targets);
+            return cached_targets;
         }
     }
 
@@ -109,6 +189,7 @@ std::unordered_map<std::string, BazelTarget> AdvancedBazelQueryParser::ParseWork
 
     RestoreOriginalDirectory();
 
+    FilterTargets(targets);
     parse_stats_.targets_parsed = targets.size();
 
     const auto end_time = std::chrono::high_resolution_clock::now();
@@ -591,12 +672,23 @@ std::string AdvancedBazelQueryParser::ExecuteBazelCommand(const std::string& com
     full_command += command;
     LOG_DEBUG("Executing Bazel command: " + full_command);
 
-    const auto [output, exit_code] = PipeCommandExecutor::executeWithStatus(full_command);
-    if (exit_code != 0) {
-        throw std::runtime_error("Bazel command failed with exit code " +
-                                 std::to_string(exit_code) + ": " + command);
+    const int attempts = std::max(0, retry_count_) + 1;
+    int last_exit_code = -1;
+    for (int attempt = 1; attempt <= attempts; ++attempt) {
+        const auto [output, exit_code] = PipeCommandExecutor::executeWithStatus(full_command);
+        if (exit_code == 0) {
+            return output;
+        }
+        last_exit_code = exit_code;
+        if (attempt < attempts) {
+            LOG_WARN("Bazel command failed with exit code " + std::to_string(exit_code) +
+                     " (attempt " + std::to_string(attempt) + "/" + std::to_string(attempts) +
+                     "), retrying: " + command);
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
     }
-    return output;
+    throw std::runtime_error("Bazel command failed with exit code " +
+                             std::to_string(last_exit_code) + ": " + command);
 }
 
 std::string AdvancedBazelQueryParser::ExtractRuleType(const std::string& kind_output) {

@@ -37,7 +37,15 @@ std::unordered_map<std::string, CachedDependencyContext>& GetDependencyContextCa
 }
 
 std::string BuildDependencyContextKey(const CommandLineArgs& args) {
-    return args.workspace_path + '\n' + args.bazel_binary + '\n' + args.target_scope;
+    std::string key = args.workspace_path + '\n' + args.bazel_binary + '\n' +
+                      args.target_scope + '\n' + (args.include_tests ? "1" : "0") + '\n' +
+                      std::to_string(args.retry_count) + '\n' +
+                      std::to_string(args.exclude_patterns.size());
+    for (const auto& pattern : args.exclude_patterns) {
+        key += '\n';
+        key += pattern;
+    }
+    return key;
 }
 
 }  // namespace
@@ -264,7 +272,12 @@ private:
 
         if (!dependency_context_) {
             parser_ = std::make_unique<AdvancedBazelQueryParser>(
-                args.workspace_path, args.bazel_binary, args.target_scope);
+                args.workspace_path,
+                args.bazel_binary,
+                args.target_scope,
+                args.include_tests,
+                args.exclude_patterns,
+                args.retry_count);
             auto context = std::make_shared<DependencyAnalysisContext>();
             context->targets = parser_->ParseWorkspace();
             context->dependency_graph = std::make_shared<DependencyGraph>(context->targets);

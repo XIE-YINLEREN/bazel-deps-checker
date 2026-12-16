@@ -57,11 +57,9 @@ public:
     std::string target_scope{"//..."};
     std::vector<std::string> exclude_patterns{};  // Multiple exclude patterns
     std::string config_path{};                     // Explicit config file path
-    std::string cache_dir{".bazel-analyzer/cache"};
     std::string log_level{"WARN"};
     OutputFormat output_format{OutputFormat::CONSOLE};
     int port{8080};
-    int max_depth{-1};                    // Maximum dependency depth, -1 = unlimited
     int retry_count{3};
     bool verbose{false};
     bool quiet{false};                    // Quiet mode: errors and results only

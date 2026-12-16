@@ -51,10 +51,10 @@ bazel-bin/bazel-deps-analyzer --help
   **Multi-format reports** - Console, Markdown, JSON and HTML outputs
 - **本地 Web 控制台** - 提供可交互前端页面来配置并触发分析  
   **Local Web console** - Interactive frontend page for configuring and running analyses
-- **测试目标分析** - 可选包含测试目标进行依赖检查  
-  **Test target analysis** - Optionally include test targets in dependency checks
-- **分析范围过滤** - 支持按 target / package / pattern 缩小分析范围
-  **Analysis scope filtering** - Restrict analysis to a target / package / pattern
+- **测试目标分析** - 默认不包含测试目标，使用 `--tests` / `-t` 可将其纳入依赖检查  
+  **Test target analysis** - Test targets are excluded by default; use `--tests` / `-t` to include them
+- **分析范围过滤** - 使用 `--target` 限定分析范围，并可用可重复的 `--exclude <pattern>` 排除包或目标
+  **Analysis scope filtering** - Use `--target` to restrict analysis scope and repeatable `--exclude <pattern>` to exclude packages or targets
 - **Ubuntu 22.04支持** - 在Ubuntu 22.04环境开发和测试  
   **Ubuntu 22.04 support** - Developed and tested on Ubuntu 22.04
 
@@ -75,6 +75,9 @@ bazel-bin/bazel-deps-analyzer --help
 # 输出Markdown报告并包含测试目标
 /tmp/bazel-deps-analyzer -w . -o report.md -f markdown -t
 
+# 排除指定包或目标范围（--exclude 可重复），同时包含测试目标
+/tmp/bazel-deps-analyzer -w . --exclude '//third_party/...' -t
+
 # 分析构建耗时并输出为 JSON
 /tmp/bazel-deps-analyzer -w . -T -f json -o build-time.json
 
@@ -87,6 +90,19 @@ bazel-bin/bazel-deps-analyzer --help
 # 启动本地 Web UI，并预置 workspace 默认值
 /tmp/bazel-deps-analyzer -w . --ui
 ```
+
+---
+
+## 常用 CLI 选项 / Common CLI Options
+
+- `-w, --workspace PATH`：Bazel 工作区路径 / Bazel workspace path
+- `--target SCOPE`：分析范围，默认 `//...` / analysis scope (default `//...`)
+- `-e, --exclude PATTERN`：排除匹配的目标或包，可重复指定 / exclude matching targets or packages (repeatable)
+- `-t, --tests`：包含测试目标；默认不包含测试目标 / include test targets (excluded by default)
+- `--retry-count N`：Bazel 查询失败后的重试次数，默认 3 / retries for failed Bazel queries (default 3)
+- `--log-level LEVEL`：`TRACE`、`DEBUG`、`INFO`、`WARN`、`ERROR`、`FATAL`、`OFF`，默认 `WARN` / log level (default `WARN`)
+- `-q, --quiet`：仅输出错误日志与分析结果 / errors and results only
+- `--help`：查看完整选项列表 / show the full option list
 
 ---
 
@@ -236,7 +252,7 @@ bazel-bin/bazel-deps-analyzer --help
   Web UI 默认使用后台异步任务，页面会先返回任务状态，再轮询结果，避免长时间阻塞浏览器。
 
 - **为什么有时会命中缓存？**  
-  相同 `workspace + bazel + mode + include_tests` 请求会优先复用已有结果；如需强制重跑，请打开“强制重新分析”。
+  相同 `workspace + bazel + mode + include_tests + exclude_patterns` 请求会优先复用已有结果；如需强制重跑，请打开“强制重新分析”。
 
 - **为什么“结果对比”或“趋势对比”里没有基线？**  
   只有当历史里存在“同 workspace + 同模式”的成功任务时，系统才会自动选出一个基线进行比较。
@@ -255,7 +271,7 @@ bazel-bin/bazel-deps-analyzer --help
 ## 缓存与性能策略 / Cache and Performance Strategy
 
 - **结果缓存 / Response cache**  
-  相同 `workspace + bazel + mode + include_tests` 请求会优先直接返回已有结果。  
+  相同 `workspace + bazel + mode + include_tests + exclude_patterns` 请求会优先直接返回已有结果。  
   Reuses prior results for identical request parameters.
 
 - **跨模式联动缓存 / Cross-mode warm-up**  

@@ -1,0 +1,2 @@
+# Keep the fixture entirely local and independent of the Bazel module registry.
+common --noenable_bzlmod

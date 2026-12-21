@@ -21,7 +21,7 @@
   - Web UI 已增加 Bazel 环境探测与友好提示
   - macOS 上若默认 CommandLineTools SDK 与 `ld` 不兼容，编译/测试/验证脚本需设置 `SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`
 - 当前测试与基准框架：
-  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 229 个用例；支持 `--gtest_filter`）
+  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 238 个用例；支持 `--gtest_filter`）
   - 微基准：`scripts/benchmark_parser.sh`、`scripts/benchmark_graph.sh`、`scripts/benchmark_source_analyzer.sh`（无 Bazel 可跑 synthetic 数据）
   - 端到端：`scripts/smoke_ui.sh`、`scripts/benchmark_cache.sh`（分析任务与 cache 基准依赖 Bazel）
 
@@ -283,15 +283,16 @@
   - 恢复 Web UI 最近任务面板 `task-history-panel` 及收藏/最近工作区按钮样式，补齐 `OutputReport` 最长循环统计、JSON 控制字符转义与格式边界校验
   - 修复循环路径重复端点、自环按 `DIRECT_CYCLE` 上报、依赖分层（叶子层在前）与可移除依赖置信度覆盖问题
   - 统一工作区指纹（始终包含 `WORKSPACE`/`BUILD*`/`.bzl`，需要时包含源码），Web/依赖上下文缓存正确失效，Bazel 非零退出码被识别并回退
+  - 区分 Bazel query 退出码 3（`--keep_going` 部分成功，保留有效目标），避免缓存失败解析，并改用词法相对路径与统一监听文件规则降低指纹开销
   - 接通 `--tests`、`--exclude`、`--log-level`、`--quiet`、`--retry-count`，移除未实现的 `--max-depth`、`--cache-dir`
 - 安全与并发：
   - 新增 `ShellQuote`，命令执行统一转义，`--target` 范围严格字符校验，移除通配 CORS 头
   - `CycleDetector` 边缘缓存全部加锁，`WebServer` 在退出/析构时 join 后台任务线程
 - 测试与文档：
-  - 补充内嵌 GoogleTest 单元测试 `tests/run_tests.sh` 用例（沿用既有套件），当前 229 个用例全部通过（`0 failed`）
+  - 补充内嵌 GoogleTest 单元测试 `tests/run_tests.sh` 用例（沿用既有套件），当前 238 个用例全部通过（`0 failed`）
   - 修复 benchmark/smoke 脚本 include 路径为 `$ROOT_DIR` 绝对路径，`smoke_ui.sh` 新增首页 `task-history-panel` 检查
   - 同步更新 `README.md`、`PROGRESS.md`、`CHANGELOG.md`
 - 验证结果（macOS，`SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`）：
   - 全量编译 exit 0（仅既有 warning）
-  - `bash tests/run_tests.sh`：229 tests / 229 passed / 0 failed
+  - `bash tests/run_tests.sh`：238 tests / 238 passed / 0 failed
   - Web UI 首页 smoke：`/api/health` 返回 ok，`/` 页面包含 `id="task-history-panel"`

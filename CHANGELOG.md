@@ -9,6 +9,7 @@
 - Restored the Web UI recent-task panel (`task-history-panel`) and workspace action styles; fixed `OutputReport` longest-cycle calculation, JSON control-character escaping, TTY detection, and unsupported format validation
 - Fixed cycle path duplication, self-loop reporting as `DIRECT_CYCLE`, dependency layer ordering, and removable-dependency confidence handling
 - Unified workspace fingerprinting (build files always, sources when needed), invalidated Web/context caches correctly, and detected non-zero Bazel exit codes with fallback
+- Treated Bazel query exit code 3 (`--keep_going` partial success) as usable partial results, avoided caching failed parses, and switched fingerprint paths to lexically-relative traversal with shared watch-file rules
 - Wired `--tests`, `--exclude`, `--log-level`, `--quiet`, and `--retry-count` through CLI/parser/SDK; removed unimplemented `--max-depth` and `--cache-dir`
 - Hardened shell execution with `ShellQuote`, strict `--target` validation, no global cwd mutation, and removed wildcard CORS headers
 - Protected all `CycleDetector` edge caches and joined background Web UI task threads on shutdown
@@ -55,5 +56,5 @@
 
 - Repeatedly validated with full `clang++ -std=c++17 ...` builds
 - Verified local Web UI startup and smoke-checked key user-facing flows
-- Unit test suite (`bash tests/run_tests.sh`) passes 229/229 tests (0 failed)
+- Unit test suite (`bash tests/run_tests.sh`) passes 238/238 tests (0 failed)
 - Web UI homepage smoke check confirms `/api/health` and `task-history-panel` rendering

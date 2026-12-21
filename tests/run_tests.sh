@@ -17,6 +17,7 @@ SRCS=(
     "$ROOT_DIR/tests/parser_test.cpp"
     "$ROOT_DIR/tests/workspace_fingerprint_test.cpp"
     "$ROOT_DIR/tests/shell_quote_test.cpp"
+    "$ROOT_DIR/tests/analysis_task_executor_test.cpp"
 )
 
 LIB_SRCS=(
@@ -30,6 +31,7 @@ LIB_SRCS=(
     "$ROOT_DIR/src/core/parser/AdvancedBazelQueryParser.cpp"
     "$ROOT_DIR/src/core/analysis/BuildTimeAnalyzer.cpp"
     "$ROOT_DIR/src/runtime/BazelAnalyzerSDK.cpp"
+    "$ROOT_DIR/src/runtime/AnalysisTaskExecutor.cpp"
     "$ROOT_DIR/src/runtime/WebServer.cpp"
     "$ROOT_DIR/src/runtime/WebUiPage.cpp"
     "$ROOT_DIR/thirds/googletest/gtest-all.cc"

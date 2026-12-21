@@ -1,10 +1,12 @@
 #pragma once
 
 #include "runtime/BazelAnalyzerSDK.h"
+#include "runtime/AnalysisTaskExecutor.h"
 #include "cli/CommandLine.h"
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -23,6 +25,7 @@ public:
     ~WebServer();
 
     int Run();
+    void Shutdown();
 
     static std::string BuildUiPage();
 
@@ -100,9 +103,8 @@ private:
     mutable std::unordered_map<std::string, AnalysisTask> tasks_;
     mutable std::atomic<unsigned long long> next_task_id_{1};
 
-    // Background analysis task threads; joined before shutdown completes.
-    mutable std::mutex task_threads_mutex_;
-    mutable std::vector<std::thread> task_threads_;
+    // Bounded background analysis execution.
+    mutable AnalysisTaskExecutor analysis_executor_;
 
     // Rate limiting: per-IP sliding window
     mutable std::mutex rate_limit_mutex_;
@@ -112,6 +114,11 @@ private:
     std::atomic<bool> shutdown_requested_{false};
     std::atomic<int> listen_fd_{-1};
     mutable std::atomic<int> active_requests_{0};
+    mutable std::mutex clients_mutex_;
+    mutable std::condition_variable clients_drained_;
+    mutable std::set<int> client_fds_;
+    std::mutex shutdown_mutex_;
+    bool shutdown_complete_{false};
 
     // Server start time for uptime tracking
     std::chrono::steady_clock::time_point start_time_{};
@@ -168,7 +175,7 @@ private:
         const std::string& task_id,
         CommandLineArgs request_args,
         std::string cache_key) const;
-    void JoinTaskThreads();
+    void ReleaseClient(int client_fd) const;
     void LoadTaskHistory();
     void PersistTaskHistoryLocked() const;
     void TrimTasksLocked() const;

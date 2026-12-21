@@ -41,7 +41,6 @@ constexpr size_t kMaxPersistedTasks = 60;
 // Rate limiting: max 120 requests per 60-second sliding window
 constexpr int kRateLimitMaxRequests = 120;
 constexpr int kRateLimitWindowSeconds = 60;
-constexpr int kGracefulShutdownTimeoutSeconds = 10;
 
 // Global pointer for signal handler access
 static WebServer* g_server_instance = nullptr;
@@ -428,10 +427,10 @@ void WebServer::SignalHandler(int signal) {
         return;
     }
     g_server_instance->shutdown_requested_.store(true);
-    int fd = g_server_instance->listen_fd_.load();
+    int fd = g_server_instance->listen_fd_.exchange(-1);
     if (fd >= 0) {
+        ::shutdown(fd, SHUT_RDWR);
         ::close(fd);
-        g_server_instance->listen_fd_.store(-1);
     }
 }
 
@@ -440,25 +439,58 @@ WebServer::WebServer(CommandLineArgs base_args) : base_args_(std::move(base_args
 }
 
 WebServer::~WebServer() {
-    JoinTaskThreads();
+    Shutdown();
 }
 
-void WebServer::JoinTaskThreads() {
-    std::vector<std::thread> threads_to_join;
-    {
-        std::lock_guard<std::mutex> lock(task_threads_mutex_);
-        threads_to_join.swap(task_threads_);
+void WebServer::Shutdown() {
+    std::lock_guard<std::mutex> shutdown_lock(shutdown_mutex_);
+    if (shutdown_complete_) {
+        return;
     }
-    for (auto& thread : threads_to_join) {
-        if (thread.joinable()) {
-            thread.join();
+
+    shutdown_requested_.store(true);
+
+    const int fd = listen_fd_.exchange(-1);
+    if (fd >= 0) {
+        ::shutdown(fd, SHUT_RDWR);
+        ::close(fd);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(clients_mutex_);
+        for (const int client_fd : client_fds_) {
+            // ClientGuard remains the sole owner that closes and unregisters the fd.
+            ::shutdown(client_fd, SHUT_RDWR);
         }
     }
+
+    LOG_INFO("Shutting down: waiting for active requests to complete...");
+    {
+        std::unique_lock<std::mutex> lock(clients_mutex_);
+        clients_drained_.wait(lock, [this] { return active_requests_.load() == 0; });
+    }
+
+    analysis_executor_.ShutdownAndJoin();
+    shutdown_complete_ = true;
+    LOG_INFO("Server shutdown complete.");
 }
 
 int WebServer::Run() {
+    if (shutdown_requested_.load()) {
+        Shutdown();
+        return 0;
+    }
+
     const int server_fd = CreateListenSocket();
     listen_fd_.store(server_fd);
+    if (shutdown_requested_.load()) {
+        const int fd = listen_fd_.exchange(-1);
+        if (fd >= 0) {
+            ::close(fd);
+        }
+        Shutdown();
+        return 0;
+    }
     start_time_ = std::chrono::steady_clock::now();
 
     // Register signal handlers for graceful shutdown
@@ -481,46 +513,30 @@ int WebServer::Run() {
             continue;
         }
 
+        {
+            std::lock_guard<std::mutex> lock(clients_mutex_);
+            if (shutdown_requested_.load()) {
+                ::close(client_fd);
+                break;
+            }
+            client_fds_.insert(client_fd);
+            active_requests_.fetch_add(1);
+        }
+
         std::string client_ip = ExtractClientIp(client_addr);
-        active_requests_.fetch_add(1);
         try {
             std::thread([this, client_fd, client_ip]() {
                 HandleClient(client_fd, client_ip);
             }).detach();
         } catch (const std::exception& error) {
-            active_requests_.fetch_sub(1);
-            ::close(client_fd);
+            ReleaseClient(client_fd);
             LOG_WARN("Failed to spawn client thread: " + std::string(error.what()));
             continue;
         }
     }
 
-    LOG_INFO("Shutting down: waiting for active requests to complete...");
-
-    // Wait for active requests with timeout
-    const auto shutdown_start = std::chrono::steady_clock::now();
-    while (active_requests_.load() > 0) {
-        const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::steady_clock::now() - shutdown_start).count();
-        if (elapsed >= kGracefulShutdownTimeoutSeconds) {
-            LOG_WARN("Shutdown timeout reached with " + std::to_string(active_requests_.load()) + " active requests");
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-
-    // Close listen socket if it hasn't been closed by signal handler
-    int fd = listen_fd_.exchange(-1);
-    if (fd >= 0) {
-        ::close(fd);
-    }
-
-    // Wait for background analysis threads before destroying shared state.
-    JoinTaskThreads();
-
+    Shutdown();
     g_server_instance = nullptr;
-
-    LOG_INFO("Server shutdown complete.");
     return 0;
 }
 
@@ -556,21 +572,36 @@ int WebServer::CreateListenSocket() const {
     return server_fd;
 }
 
+void WebServer::ReleaseClient(int client_fd) const {
+    bool removed = false;
+    {
+        std::lock_guard<std::mutex> lock(clients_mutex_);
+        const auto it = client_fds_.find(client_fd);
+        if (it != client_fds_.end()) {
+            client_fds_.erase(it);
+            active_requests_.fetch_sub(1);
+            removed = true;
+        }
+    }
+
+    if (removed) {
+        ::close(client_fd);
+        if (active_requests_.load() == 0) {
+            clients_drained_.notify_all();
+        }
+    }
+}
+
 void WebServer::HandleClient(int client_fd, const std::string& client_ip) const {
     const auto request_start = std::chrono::steady_clock::now();
 
-    // Ensure cleanup on any exit path
     struct ClientGuard {
+        const WebServer* server;
         int fd;
-        std::atomic<int>& counter;
-        const std::string& ip;
-        const std::chrono::steady_clock::time_point& start;
         ~ClientGuard() {
-            ::close(fd);
-            counter.fetch_sub(1);
+            server->ReleaseClient(fd);
         }
-    } guard{client_fd, active_requests_, client_ip, request_start};
-    (void)guard.start;  // used via DurationMs below
+    } guard{this, client_fd};
 
     std::string request_text;
     std::array<char, 4096> buffer{};
@@ -783,23 +814,30 @@ WebServer::HttpResponse WebServer::HandleAnalyzeRequest(const std::string& body)
     const std::string task_id = CreateTask(request_args);
     UpdateTaskStatus(task_id, "queued", "任务已创建，等待执行。");
     try {
-        std::thread task_thread([this, task_id, request_args, cache_key]() {
+        const bool accepted = analysis_executor_.TryEnqueue([this, task_id, request_args, cache_key] {
+            if (shutdown_requested_.load()) {
+                UpdateTaskStatus(task_id, "failed", "服务器正在关闭，排队中的分析已取消。");
+                return;
+            }
             RunAnalyzeTask(task_id, request_args, cache_key);
         });
-        try {
-            std::lock_guard<std::mutex> lock(task_threads_mutex_);
-            task_threads_.push_back(std::move(task_thread));
-        } catch (const std::exception& error) {
-            // Update before joining so a completed worker result is not
-            // overwritten after the join returns.
-            UpdateTaskStatus(task_id, "failed", error.what());
-            if (task_thread.joinable()) {
-                task_thread.join();
-            }
+        if (!accepted) {
+            const bool stopping = shutdown_requested_.load();
+            const std::string code = stopping ? "server_shutting_down" : "analysis_queue_full";
+            const std::string message = stopping
+                ? "Server is shutting down; the analysis task was not queued."
+                : "Analysis queue is full; retry the request later.";
+            UpdateTaskStatus(task_id, "failed", message);
             return HttpResponse{
-                500,
+                503,
                 "application/json; charset=utf-8",
-                json({{"ok", false}, {"error", error.what()}}).dump(2),
+                json({
+                    {"ok", false},
+                    {"code", code},
+                    {"error", message},
+                    {"task_id", task_id},
+                    {"status", "failed"},
+                }).dump(2),
             };
         }
     } catch (const std::exception& error) {
@@ -1415,6 +1453,8 @@ std::string WebServer::BuildStatusText(int status_code) {
     switch (status_code) {
         case 200:
             return "OK";
+        case 202:
+            return "Accepted";
         case 204:
             return "No Content";
         case 400:
@@ -1425,6 +1465,8 @@ std::string WebServer::BuildStatusText(int status_code) {
             return "Too Many Requests";
         case 500:
             return "Internal Server Error";
+        case 503:
+            return "Service Unavailable";
         default:
             return "OK";
     }

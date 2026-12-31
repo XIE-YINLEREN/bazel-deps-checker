@@ -306,8 +306,8 @@ When running with `--ui`, the app starts a local HTTP service with these main en
   Returns service health information.
 
 - `POST /api/analyze`  
-  提交分析任务；若未命中缓存，会返回后台任务 `task_id`。  
-  Submits an analysis job and returns a background `task_id` when needed.
+  提交分析任务；缓存命中直接返回 `200`，否则返回 `202 + task_id`。分析队列满或服务正在关闭时返回 `503`，错误体包含 `code: "analysis_queue_full"` 或 `code: "server_shutting_down"`。  
+  Submits an analysis job; cache hits return `200`, otherwise `202 + task_id`. Returns `503` with `code: "analysis_queue_full"` or `code: "server_shutting_down"` when the bounded queue is full or the server is shutting down.
 
 - `GET /api/tasks/<task_id>`  
   查询后台任务状态；默认返回轻量摘要，追加 `?include_result=1` 时返回完整结果。  
@@ -324,6 +324,15 @@ When running with `--ui`, the app starts a local HTTP service with these main en
 - `POST /api/cache/clear`  
   清空全部缓存。  
   Clears all caches.
+
+### WebServer 并发与关闭 / Concurrency and Shutdown
+
+- 分析任务由有界 `AnalysisTaskExecutor` 执行：默认 **2 个工作线程 + 32 个排队任务**，避免每请求一个线程导致资源膨胀。  
+  Analysis jobs run on a bounded `AnalysisTaskExecutor`: **2 workers + 32 queued tasks** by default, avoiding per-request thread growth.
+- `SIGINT` / `SIGTERM` 触发统一关闭：停止接受新连接与新任务，唤醒阻塞客户端，等待请求处理完成，再排空/取消排队任务并 join 工作线程；运行中的 Bazel 分析会自然完成，不会被强制杀死。  
+  `SIGINT` / `SIGTERM` trigger unified shutdown: stop accepting connections/jobs, wake blocked clients, wait for handlers, drain/cancel queued jobs, and join workers; running Bazel analyses finish naturally rather than being killed.
+- 服务忽略 `SIGPIPE`，向已断开连接写响应不会导致进程退出。  
+  The server ignores `SIGPIPE`, so writing to a disconnected client cannot terminate the process.
 
 ---
 

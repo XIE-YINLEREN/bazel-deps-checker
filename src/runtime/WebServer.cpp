@@ -497,6 +497,7 @@ int WebServer::Run() {
     g_server_instance = this;
     std::signal(SIGINT, WebServer::SignalHandler);
     std::signal(SIGTERM, WebServer::SignalHandler);
+    std::signal(SIGPIPE, SIG_IGN);
 
     std::cout << "Web UI started at http://127.0.0.1:" << base_args_.port << std::endl;
     std::cout << "Press Ctrl+C to stop." << std::endl;

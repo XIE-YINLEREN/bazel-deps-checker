@@ -16,6 +16,13 @@
 - Fixed benchmark/smoke script include paths to resolve from the repository root; added homepage `task-history-panel` check to `smoke_ui.sh`
 - Extended the existing embedded GoogleTest unit test suite (`tests/run_tests.sh`) and synced README / PROGRESS documentation
 
+### Core stabilization (2026-12-31)
+
+- Replaced per-request analysis threads with a bounded `AnalysisTaskExecutor` (2 workers, 32 queued tasks); queue-full and shutting-down requests return `503` with stable error codes
+- Replaced the unsafe 10-second client shutdown timeout with tracked client sockets and condition-variable draining; SIGTERM now wakes blocked clients and waits for all handlers before destroying server state
+- Ignored `SIGPIPE` so writing to a disconnected client cannot terminate the server
+- Added deterministic executor unit tests, WebServer lifecycle integration tests, and an opt-in real-Bazel CLI/Web integration suite with local-only fixtures
+
 ### CLI and output unification
 
 - Reworked command-line parsing to use explicit value-based parsing instead of global singleton access
@@ -56,5 +63,5 @@
 
 - Repeatedly validated with full `clang++ -std=c++17 ...` builds
 - Verified local Web UI startup and smoke-checked key user-facing flows
-- Unit test suite (`bash tests/run_tests.sh`) passes 238/238 tests (0 failed)
+- Unit test suite (`bash tests/run_tests.sh`) passes 241/241 tests (0 failed)
 - Web UI homepage smoke check confirms `/api/health` and `task-history-panel` rendering

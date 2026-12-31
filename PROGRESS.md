@@ -21,9 +21,11 @@
   - Web UI 已增加 Bazel 环境探测与友好提示
   - macOS 上若默认 CommandLineTools SDK 与 `ld` 不兼容，编译/测试/验证脚本需设置 `SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`
 - 当前测试与基准框架：
-  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 238 个用例；支持 `--gtest_filter`）
+  - 单元测试：`tests/run_tests.sh`（内嵌 `thirds/googletest` 的 GoogleTest，当前 241 个用例；支持 `--gtest_filter`）
   - 微基准：`scripts/benchmark_parser.sh`、`scripts/benchmark_graph.sh`、`scripts/benchmark_source_analyzer.sh`（无 Bazel 可跑 synthetic 数据）
   - 端到端：`scripts/smoke_ui.sh`、`scripts/benchmark_cache.sh`（分析任务与 cache 基准依赖 Bazel）
+  - 生命周期集成：`tests/integration/web_server_lifecycle.py`（fake Bazel，无需真实 Bazel）
+  - 真实 Bazel 集成：`tests/integration/run_bazel_integration.sh`（需要 Bazel/Bazelisk，缺失时明确失败）
 
 ---
 
@@ -289,10 +291,21 @@
   - 新增 `ShellQuote`，命令执行统一转义，`--target` 范围严格字符校验，移除通配 CORS 头
   - `CycleDetector` 边缘缓存全部加锁，`WebServer` 在退出/析构时 join 后台任务线程
 - 测试与文档：
-  - 补充内嵌 GoogleTest 单元测试 `tests/run_tests.sh` 用例（沿用既有套件），当前 238 个用例全部通过（`0 failed`）
+  - 补充内嵌 GoogleTest 单元测试 `tests/run_tests.sh` 用例（沿用既有套件），当前 241 个用例全部通过（`0 failed`）
   - 修复 benchmark/smoke 脚本 include 路径为 `$ROOT_DIR` 绝对路径，`smoke_ui.sh` 新增首页 `task-history-panel` 检查
   - 同步更新 `README.md`、`PROGRESS.md`、`CHANGELOG.md`
 - 验证结果（macOS，`SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`）：
   - 全量编译 exit 0（仅既有 warning）
-  - `bash tests/run_tests.sh`：238 tests / 238 passed / 0 failed
+  - `bash tests/run_tests.sh`：241 tests / 241 passed / 0 failed
   - Web UI 首页 smoke：`/api/health` 返回 ok，`/` 页面包含 `id="task-history-panel"`
+
+### 2026-12-31：核心稳定化
+
+- 并发与生命周期：
+  - 新增有界 `AnalysisTaskExecutor`（2 workers / 32 queued），替换每请求一个分析线程；队列满与关闭中返回 `503` 稳定错误码
+  - WebServer 关闭流程改为跟踪客户端 socket + 条件变量等待，移除 10 秒超时后继续析构的危险路径；运行中 Bazel 任务自然完成，排队任务快速终态化
+  - 忽略 `SIGPIPE`，避免向已断开连接写响应导致服务进程退出
+- 测试与验证：
+  - 新增执行器单元测试、WebServer 生命周期集成测试、真实 Bazel CLI/Web 集成脚本与本地 fixture
+  - 全量编译 exit 0；`tests/run_tests.sh` 241/241 通过；生命周期集成 3 轮全部通过
+  - 真实 Bazel 集成脚本已实现，但本机无 Bazel/Bazelisk，按设计明确失败，未运行真实 Bazel 场景

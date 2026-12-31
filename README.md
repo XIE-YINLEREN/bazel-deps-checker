@@ -330,8 +330,16 @@ When running with `--ui`, the app starts a local HTTP service with these main en
 ## 验证脚本 / Validation Scripts
 
 - `tests/run_tests.sh`  
-  编译并运行基于内嵌 GoogleTest 的单元测试套件，覆盖依赖图、循环检测、源码分析、输出报告、CLI 校验、解析器过滤、工作区指纹、shell 转义与 Web UI 页面回归；可追加 gtest 参数（如 `--gtest_filter='CycleDetectorTest.*'`）。  
-  Compiles and runs the embedded GoogleTest unit test suite covering graph, cycle detection, source analysis, output reports, CLI validation, parser filtering, workspace fingerprint, shell quoting, and Web UI page regressions; extra gtest flags (e.g. `--gtest_filter='CycleDetectorTest.*'`) are passed through.
+  编译并运行基于内嵌 GoogleTest 的单元测试套件，覆盖依赖图、循环检测、源码分析、输出报告、CLI 校验、解析器过滤、工作区指纹、shell 转义、有界任务执行器与 Web UI 页面回归；可追加 gtest 参数（如 `--gtest_filter='CycleDetectorTest.*'`）。  
+  Compiles and runs the embedded GoogleTest unit test suite covering graph, cycle detection, source analysis, output reports, CLI validation, parser filtering, workspace fingerprint, shell quoting, the bounded task executor, and Web UI page regressions; extra gtest flags (e.g. `--gtest_filter='CycleDetectorTest.*'`) are passed through.
+
+- `tests/integration/web_server_lifecycle.py`  
+  使用 fake Bazel 验证 WebServer 生命周期：阻塞客户端在 SIGTERM 后被唤醒、运行中任务自然结束、排队任务进入终态、多轮启动/关闭无残留进程；不需要真实 Bazel。  
+  Uses fake Bazel to verify WebServer lifecycle: blocked clients are woken on SIGTERM, running tasks finish naturally, queued tasks reach terminal states, and repeated start/stop leaves no lingering processes; no real Bazel required.
+
+- `tests/integration/run_bazel_integration.sh`  
+  需要真实 Bazel/Bazelisk；复制本地 C++ fixture 到临时目录，覆盖 cycle、unused、build-time、`--tests`、`--exclude` 与 Web API 提交/轮询/关闭。缺少 Bazel 时明确失败，不静默跳过。  
+  Requires real Bazel/Bazelisk; copies a local C++ fixture to a temporary directory and covers cycle, unused, build-time, `--tests`, `--exclude`, and Web API submit/poll/shutdown. Fails clearly when Bazel is missing; never silently skips.
 
 - `scripts/smoke_ui.sh`  
   编译程序、启动本地 Web UI、检查 `/api/health` 与首页 `task-history-panel` 渲染，并提交一次分析任务后轮询直到完成（分析任务本身依赖 Bazel）。  
@@ -359,6 +367,8 @@ Examples:
 ```bash
 SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk bash tests/run_tests.sh
 bash tests/run_tests.sh --gtest_filter='CycleDetectorTest.*'
+python3 tests/integration/web_server_lifecycle.py /tmp/bazel-deps-analyzer
+BAZEL=/path/to/bazel bash tests/integration/run_bazel_integration.sh
 bash scripts/smoke_ui.sh
 bash scripts/benchmark_cache.sh
 SAMPLES=5 bash scripts/benchmark_cache.sh
